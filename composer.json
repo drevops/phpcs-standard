@@ -34,6 +34,7 @@
     },
     "require-dev": {
         "alexskrypnyk/phpunit-helpers": "^1.2.0",
+        "composer": ">=2.11.0",
         "drupal/coder": "^8.3.31 || ^9.0.1",
         "ergebnis/composer-normalize": "^2.54.0",
         "phpstan/phpstan": "^2.2.16",
@@ -64,6 +65,15 @@
             "ergebnis/composer-normalize": true
         },
         "discard-changes": true,
+        "policy": {
+            "advisories": {
+                "block": false,
+                "audit": "fail"
+            },
+            "abandoned": {
+                "audit": "report"
+            }
+        },
         "sort-packages": true
     },
     "extra": {

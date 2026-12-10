@@ -328,19 +328,38 @@ When implementing or modifying sniffs:
 
 ## CI/CD
 
+Every workflow starts from `permissions: {}` and grants permissions per job. Give any new job its own `permissions` block.
+
 GitHub Actions workflow (`test-php.yml`) runs on:
 - Push to `main` branch
 - Pull requests to `main` or `feature/**` branches
-- Manual workflow dispatch (with optional terminal session for debugging)
+- Manual workflow dispatch
 
-Tests run across PHP versions: 8.3, 8.4, 8.5 (with `--ignore-platform-reqs` for 8.5)
+Matrix: PHP 8.3, 8.4, 8.5, 8.6 x PHPCS 3, 4 x deps `normal`, `lowest` x `ubuntu-latest`. Jobs are named `PHP <php>, PHPCS <phpcs>, Deps <deps>, <os>`, and the `main` ruleset requires each name, so a matrix change needs a ruleset refresh.
+- PHPCS 3 legs require `squizlabs/php_codesniffer:^3.10` and `drupal/coder:^8.3.31`; PHPCS 4 legs require `^4` and `^9.0.1`
+- `lowest` legs run `composer update --prefer-lowest --prefer-stable`, which proves the runtime `require` floors
+- Composer runs with `--no-scripts`; PHP 8.5 and 8.6 add `--ignore-platform-req=php+`
 
 Workflow steps:
 1. Composer validation and normalization check
-2. Code standards check (`composer lint`) - can continue on error via `CI_LINT_IGNORE_FAILURE` variable
+2. Code standards check (`composer lint`, PHP 8.4 `normal` legs only) - can continue on error via `CI_LINT_IGNORE_FAILURE` variable
 3. Tests with coverage (`composer test-coverage`)
-4. Upload coverage artifacts
-5. Upload results to Codecov (test results + coverage reports)
+4. Coverage threshold check (`CI_CODE_COVERAGE_THRESHOLD` variable, default 80) and a sticky PR comment, on the PHP 8.4, PHPCS 4, `normal` leg
+5. Upload coverage artifacts
+6. Upload results to Codecov (test results + coverage reports) from the same leg as step 4
+
+Other workflows:
+- `audit.yml` - OpenSSF Scorecard (not on pull requests), CodeQL on the workflows and Semgrep `p/php`, uploaded to code scanning
+- `draft-release-notes.yml` - Release Drafter keeps a draft release for the next version
+- `assign-author.yml` - assigns the pull request author
+
+### Releasing
+
+`RELEASING.md` describes the release: publish the Release Drafter draft with a bare version tag (`1.2.3`, no `v`) on `main`. A release attaches no assets; Packagist reads the tag. Update `RELEASING.md` in the same change as any release workflow. `SECURITY.md` holds the security policy and the release verification steps.
+
+### Updating from the template
+
+This project was created from [Scaffold](https://getscaffold.dev). To update it, fetch `https://raw.githubusercontent.com/AlexSkrypnyk/scaffold/main/.scaffold/skills/update-consumer-scaffold/SKILL.md` into `.claude/skills/update-consumer-scaffold/` (git-ignored) and follow it. The project layout diverges from the template (`tests/` rather than `tests/phpunit/`, the PHPCS matrix dimension), so port template changes file by file rather than rerunning `install.sh` over the tree. The template's `update-dependencies.yml` workflow is deliberately not used.
 
 ## Code Style Conventions
 
