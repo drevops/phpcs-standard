@@ -337,7 +337,7 @@ GitHub Actions workflow (`test-php.yml`) runs on:
 
 Matrix: PHP 8.3, 8.4, 8.5, 8.6 x PHPCS 3, 4 x deps `normal`, `lowest` x `ubuntu-latest`. Jobs are named `PHP <php>, PHPCS <phpcs>, Deps <deps>, <os>`, and the `main` ruleset requires each name, so a matrix change needs a ruleset refresh.
 - PHPCS 3 legs require `squizlabs/php_codesniffer:^3.10` and `drupal/coder:^8.3.31`; PHPCS 4 legs require `^4` and `^9.0.1`
-- `lowest` legs run `composer update --prefer-lowest --prefer-stable`, which proves the runtime `require` floors
+- `lowest` legs run `composer update --prefer-lowest --prefer-stable`, which tests the lowest versions the whole dependency graph allows (PHPCS 3 resolves to 3.13.0 through `drupal/coder` 8.3.31, not the `^3.10` floor)
 - Composer runs with `--no-scripts`; PHP 8.5 and 8.6 add `--ignore-platform-req=php+`
 
 Workflow steps:

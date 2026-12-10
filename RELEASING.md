@@ -23,12 +23,13 @@ A release of this project starts on the repository's **Releases** page. Publishi
 
 To release a version:
 
-1. On the **Releases** page, click **Edit** on the draft release. Without a draft, click **Draft a new release**.
-2. Set the tag to the new version, such as `1.2.3`. Set the target to `main`.
-3. Optional: Edit the release notes.
-4. Click **Publish release**. GitHub creates the tag.
-5. Confirm that the release page shows the release as **Immutable**.
-6. Confirm that [Packagist](https://packagist.org/packages/drevops/phpcs-standard) lists the new version.
+1. In **Settings > General > Releases**, confirm that **Enable release immutability** is on. A release published while it's off stays mutable.
+2. On the **Releases** page, click **Edit** on the draft release. Without a draft, click **Draft a new release**.
+3. Set the tag to a new version that has no tag yet, such as `1.2.3`. Set the target to `main`. GitHub ignores the target for a tag that already exists.
+4. Optional: Edit the release notes.
+5. Click **Publish release**. GitHub creates the tag.
+6. Confirm that the release page shows the release as **Immutable**.
+7. Confirm that [Packagist](https://packagist.org/packages/drevops/phpcs-standard) lists the new version.
 
 ## Change the release process
 

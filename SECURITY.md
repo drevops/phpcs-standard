@@ -35,10 +35,18 @@ Composer installs this package from its version tag, so the tag is what you veri
 To verify a release:
 
 1. Confirm that the tag is a bare version, such as `1.2.3`.
-2. In a clone of the repository, confirm that the tagged commit is on `main`. The following command exits with `0` when it is:
+2. In a clone of the repository, fetch the current `main` and the tags:
+
+   ```bash
+   git fetch origin main --tags
+   ```
+
+   A fetch that rejects a tag means your local tag points to another commit. Treat it as a failed check.
+
+3. Confirm that the tagged commit is on `main`. The following command exits with `0` when it is:
 
    ```bash
    git merge-base --is-ancestor 1.2.3 origin/main
    ```
 
-3. On the release page, confirm that the release shows as **Immutable**. A published immutable release keeps its tag on the same commit.
+4. On the release page, confirm that the release shows as **Immutable**. A published immutable release keeps its tag on the same commit.
