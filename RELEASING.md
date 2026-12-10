@@ -1,6 +1,6 @@
 # Releasing
 
-Follow this guide to release a new version of this project. It's for maintainers with write access to the repository. It covers what a release publishes and the steps to publish a version. To change the code, follow [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Follow this guide to release a new version of this project. It's for maintainers with the maintain or admin role on the repository. It covers what a release publishes and the steps to publish a version. To change the code, follow [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 To change how this project releases, follow [Change the release process](#change-the-release-process).
 
