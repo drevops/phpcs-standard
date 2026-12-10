@@ -1,7 +1,7 @@
 {
     "name": "drevops/phpcs-standard",
     "description": "DrevOps PHP_CodeSniffer rules: enforce consistent naming (snakeCase or camelCase) for variables and parameters, PHPUnit data provider conventions.",
-    "license": "GPL-2.0-or-later",
+    "license": "GPL-3.0-or-later",
     "type": "phpcodesniffer-standard",
     "keywords": [
         "phpcs",
