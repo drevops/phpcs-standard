@@ -29,12 +29,12 @@ Follow these rules for every pull request:
 
 - Open the pull request against `main`.
 - Add tests with every feature and every bug fix. A test for a bug fix fails without the fix.
-- Make every check on the pull request pass. The `main` branch ruleset blocks the merge until they do.
+- Make every required check pass. The `main` branch ruleset blocks the merge until they do.
 
-The checks come from these workflows:
+The `main` branch ruleset requires these checks:
 
-- `Test PHP`
-- `Audit`, which scans the code with CodeQL and Semgrep
+- `PHP <php>, PHPCS <phpcs>, Deps <deps>, ubuntu-latest` from the `Test PHP` workflow. These 16 jobs run PHP 8.3 to 8.6 with PHP_CodeSniffer 3 and 4, on `normal` and `lowest` dependencies.
+- `Security` from the `Audit` workflow, which scans the workflows with CodeQL and the PHP code with Semgrep.
 
 To report a security issue, follow [`SECURITY.md`](SECURITY.md) instead of opening a pull request.
 
