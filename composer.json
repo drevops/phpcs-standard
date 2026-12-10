@@ -64,6 +64,15 @@
             "ergebnis/composer-normalize": true
         },
         "discard-changes": true,
+        "policy": {
+            "advisories": {
+                "block": false,
+                "audit": "fail"
+            },
+            "abandoned": {
+                "audit": "report"
+            }
+        },
         "sort-packages": true
     },
     "extra": {

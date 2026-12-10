@@ -160,9 +160,7 @@ class DataProviderOrderSniff implements Sniff {
 
       // Find data provider annotation or attribute.
       $provider_name = $this->findDataProviderAnnotation($phpcs_file, $function_ptr);
-      if ($provider_name === NULL) {
-        $provider_name = $this->findDataProviderAttribute($phpcs_file, $function_ptr);
-      }
+      $provider_name ??= $this->findDataProviderAttribute($phpcs_file, $function_ptr);
 
       // Skip if no provider or external provider.
       if ($provider_name === NULL) {
@@ -347,7 +345,7 @@ class DataProviderOrderSniff implements Sniff {
       $method_name = trim($tokens[$string_ptr]['content']);
 
       // Skip external providers (ClassName::methodName).
-      if (strpos($method_name, '::') !== FALSE) {
+      if (str_contains($method_name, '::')) {
         return NULL;
       }
 
@@ -411,7 +409,7 @@ class DataProviderOrderSniff implements Sniff {
 
     // Skip external providers (ClassName::methodName).
     // @codeCoverageIgnoreStart
-    if (strpos($method_name, '::') !== FALSE) {
+    if (str_contains($method_name, '::')) {
       return NULL;
     }
     // @codeCoverageIgnoreEnd

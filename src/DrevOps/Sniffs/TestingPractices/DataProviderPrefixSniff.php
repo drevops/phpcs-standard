@@ -194,7 +194,7 @@ class DataProviderPrefixSniff implements Sniff {
 
       // Handle method names that might include class references.
       // E.g., "ClassName::methodName" - we only want "methodName".
-      if (strpos($method_name, '::') !== FALSE) {
+      if (str_contains($method_name, '::')) {
         continue;
       }
 

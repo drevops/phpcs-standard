@@ -13,33 +13,23 @@ declare(strict_types=1);
 use Rector\CodeQuality\Rector\ClassMethod\InlineArrayReturnAssignRector;
 use Rector\CodeQuality\Rector\Empty_\SimplifyEmptyCheckOnEmptyArrayRector;
 use Rector\CodingStyle\Rector\ClassMethod\NewlineBeforeNewAssignSetRector;
-use Rector\CodingStyle\Rector\Stmt\NewlineAfterStatementRector;
 use Rector\Config\RectorConfig;
 use Rector\DeadCode\Rector\If_\RemoveAlwaysTrueIfConditionRector;
-use Rector\Set\ValueObject\SetList;
-use Rector\TypeDeclaration\Rector\StmtsAwareInterface\DeclareStrictTypesRector;
 
-return static function (RectorConfig $config): void {
-  $config->paths([
+return RectorConfig::configure()
+  ->withPaths([
     __DIR__ . '/**',
-  ]);
-
-  $config->sets([
-    SetList::PHP_82,
-    SetList::PHP_83,
-    SetList::CODE_QUALITY,
-    SetList::CODING_STYLE,
-    SetList::DEAD_CODE,
-    SetList::INSTANCEOF,
-    SetList::TYPE_DECLARATION,
-  ]);
-
-  $config->rule(DeclareStrictTypesRector::class);
-
-  $config->skip([
+  ])
+  ->withPhpSets(php83: TRUE)
+  ->withPreparedSets(
+    deadCode: TRUE,
+    codeQuality: TRUE,
+    codingStyle: TRUE,
+    typeDeclarations: TRUE,
+  )
+  ->withSkip([
     // Rules added by Rector's rule sets.
     InlineArrayReturnAssignRector::class,
-    NewlineAfterStatementRector::class,
     NewlineBeforeNewAssignSetRector::class,
     RemoveAlwaysTrueIfConditionRector::class,
     SimplifyEmptyCheckOnEmptyArrayRector::class,
@@ -48,13 +38,9 @@ return static function (RectorConfig $config): void {
     '*/node_modules/*',
     // Test fixtures (contains intentional violations).
     '*/tests/Fixtures/*',
-  ]);
-
-  $config->fileExtensions([
+  ])
+  ->withFileExtensions([
     'php',
     'inc',
-  ]);
-
-  $config->importNames(TRUE, FALSE);
-  $config->importShortClasses(FALSE);
-};
+  ])
+  ->withImportNames(importNames: TRUE, importDocBlockNames: FALSE, importShortClasses: FALSE);

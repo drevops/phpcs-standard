@@ -184,7 +184,7 @@ final class LocalVariableNamingSniff extends AbstractVariableNamingSniff {
     }
 
     $tokens = $phpcs_file->getTokens();
-    $fix_types = array_map('trim', explode(',', $this->fixCommentTypes));
+    $fix_types = array_map(trim(...), explode(',', $this->fixCommentTypes));
 
     // Collect text only from eligible comment token types to check for
     // multiple variables. This prevents unrelated neighboring comments

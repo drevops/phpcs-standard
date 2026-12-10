@@ -193,7 +193,7 @@ abstract class AbstractVariableNamingSniff implements Sniff {
     // Split on underscores and capitalize each part except the first.
     $parts = explode('_', $name);
     $first = strtolower(array_shift($parts));
-    $rest = array_map('ucfirst', array_map('strtolower', $parts));
+    $rest = array_map(ucfirst(...), array_map(strtolower(...), $parts));
 
     return $first . implode('', $rest);
   }
