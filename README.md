@@ -438,7 +438,7 @@ The standard reads these inputs and runs none of the code in them:
 
 - The files you pass to `phpcs` or `phpcbf`. `phpcbf` writes its fixes back to them.
 - The source files of the ancestors that `ParameterNaming` looks up, found through your project's Composer autoloader and the Drupal extension directories. PHP_CodeSniffer tokenizes them.
-- The filenames under the Drupal root, to find each extension's `*.info.yml` file. The `drupalRoot` property in your ruleset sets that root.
+- The filenames under the Drupal root, to find each extension's `*.info.yml` file. The root comes from the `drupal/core` install path, or from the `drupalRoot` property, which turns the scan off when set to `false`.
 
 To report a vulnerability privately, follow [`SECURITY.md`](SECURITY.md). It also lists the versions that get security fixes.
 
