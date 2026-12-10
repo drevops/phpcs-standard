@@ -117,13 +117,11 @@ abstract class FunctionalTestCase extends TestCase {
    *   Normalized violations with only message, source, and fixable.
    */
   protected function normalizeViolations(array $violations): array {
-    return array_map(function (array $violation): array {
-      return [
-        'message' => $violation['message'] ?? '',
-        'source' => $violation['source'] ?? '',
-        'fixable' => $violation['fixable'] ?? FALSE,
-      ];
-    }, $violations);
+    return array_map(fn(array $violation): array => [
+      'message' => $violation['message'] ?? '',
+      'source' => $violation['source'] ?? '',
+      'fixable' => $violation['fixable'] ?? FALSE,
+    ], $violations);
   }
 
   protected function getPhpcsViolations(string $output): array {
@@ -137,9 +135,7 @@ abstract class FunctionalTestCase extends TestCase {
 
     $violations = isset($file_results['messages']) && is_array($file_results['messages']) ? $file_results['messages'] : [];
 
-    $filtered = array_filter($violations, function (mixed $violation): bool {
-      return is_array($violation) && isset($violation['source']) && is_string($violation['source']) && str_contains($violation['source'], $this->sniffSource);
-    });
+    $filtered = array_filter($violations, fn(mixed $violation): bool => is_array($violation) && isset($violation['source']) && is_string($violation['source']) && str_contains($violation['source'], $this->sniffSource));
 
     // Re-index array to start from 0 for easier comparison.
     return array_values($filtered);

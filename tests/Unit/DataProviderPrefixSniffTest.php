@@ -55,7 +55,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('isTestClass');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $function_ptr);
     $this->assertTrue($result);
@@ -77,7 +76,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('isTestClass');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $function_ptr);
     $this->assertTrue($result);
@@ -87,20 +85,19 @@ PHP;
    * Tests isTestClass method with class extending TestCase.
    */
   public function testIsTestClassWithExtendsTestCase(): void {
-    $code = <<<'PHP'
-<?php
-use PHPUnit\Framework\TestCase;
-class MyClass extends TestCase {
-  public function testSomething() {}
-}
-PHP;
+    $code = <<<'PHP_WRAP'
+    <?php
+    use PHPUnit\Framework\TestCase;
+    class MyClass extends TestCase {
+      public function testSomething() {}
+    }
+    PHP_WRAP;
 
     $file = $this->processCode($code);
     $function_ptr = $this->findFunctionToken($file);
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('isTestClass');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $function_ptr);
     $this->assertTrue($result);
@@ -122,7 +119,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('isTestClass');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $function_ptr);
     $this->assertFalse($result);
@@ -159,7 +155,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviders');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file);
     $this->assertIsArray($result);
@@ -193,7 +188,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviders');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file);
     $this->assertIsArray($result);
@@ -209,7 +203,6 @@ PHP;
   public function testHasCorrectPrefixWithCorrectPrefix(): void {
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('hasCorrectPrefix');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, 'dataProviderTest');
     $this->assertTrue($result);
@@ -221,7 +214,6 @@ PHP;
   public function testHasCorrectPrefixWithWrongPrefix(): void {
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('hasCorrectPrefix');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, 'providerTest');
     $this->assertFalse($result);
@@ -235,7 +227,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('hasCorrectPrefix');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, 'providerTest');
     $this->assertTrue($result);
@@ -247,7 +238,6 @@ PHP;
   public function testSuggestNameWithProviderPrefix(): void {
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('suggestName');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, 'providerTestData');
     $this->assertEquals('dataProviderTestData', $result);
@@ -259,7 +249,6 @@ PHP;
   public function testSuggestNameWithProvidePrefix(): void {
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('suggestName');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, 'provideTestData');
     $this->assertEquals('dataProviderTestData', $result);
@@ -271,7 +260,6 @@ PHP;
   public function testSuggestNameWithDataPrefix(): void {
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('suggestName');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, 'dataForTest');
     $this->assertEquals('dataProviderForTest', $result);
@@ -283,7 +271,6 @@ PHP;
   public function testSuggestNameWithGetPrefix(): void {
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('suggestName');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, 'getTestData');
     $this->assertEquals('dataProviderTestData', $result);
@@ -295,7 +282,6 @@ PHP;
   public function testSuggestNameWithNoKnownPrefix(): void {
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('suggestName');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, 'testCases');
     $this->assertEquals('dataProviderTestCases', $result);
@@ -474,7 +460,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('isTestClass');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $function_ptr);
     $this->assertFalse($result);
@@ -500,7 +485,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviders');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file);
     $this->assertIsArray($result);
@@ -525,7 +509,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviders');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file);
     $this->assertIsArray($result);
@@ -538,7 +521,6 @@ PHP;
   public function testSuggestNameWithOnlyPrefix(): void {
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('suggestName');
-    $method->setAccessible(TRUE);
 
     // Test with "provider" only - should keep it.
     $result = $method->invoke($this->sniff, 'provider');

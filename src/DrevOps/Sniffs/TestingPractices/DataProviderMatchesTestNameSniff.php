@@ -64,9 +64,7 @@ class DataProviderMatchesTestNameSniff implements Sniff {
 
     // Find data provider annotation or attribute.
     $provider_name = $this->findDataProviderAnnotation($phpcsFile, $stackPtr);
-    if ($provider_name === NULL) {
-      $provider_name = $this->findDataProviderAttribute($phpcsFile, $stackPtr);
-    }
+    $provider_name ??= $this->findDataProviderAttribute($phpcsFile, $stackPtr);
 
     // Skip if no provider found or external provider.
     if ($provider_name === NULL) {
@@ -206,7 +204,7 @@ class DataProviderMatchesTestNameSniff implements Sniff {
       $method_name = trim($tokens[$string_ptr]['content']);
 
       // Skip external providers (ClassName::methodName).
-      if (strpos($method_name, '::') !== FALSE) {
+      if (str_contains($method_name, '::')) {
         return NULL;
       }
 
@@ -270,7 +268,7 @@ class DataProviderMatchesTestNameSniff implements Sniff {
 
     // Skip external providers (ClassName::methodName).
     // @codeCoverageIgnoreStart
-    if (strpos($method_name, '::') !== FALSE) {
+    if (str_contains($method_name, '::')) {
       return NULL;
     }
     // @codeCoverageIgnoreEnd

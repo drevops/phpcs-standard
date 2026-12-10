@@ -238,7 +238,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('isTestClass');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $class_ptr);
     $this->assertTrue($result);
@@ -260,7 +259,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('isTestClass');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $class_ptr);
     $this->assertFalse($result);
@@ -282,7 +280,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('isTestClass');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $class_ptr);
     $this->assertTrue($result);
@@ -304,7 +301,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('isTestClass');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $class_ptr);
     $this->assertFalse($result);
@@ -342,7 +338,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviderAnnotation');
-    $method->setAccessible(TRUE);
 
     // This should still work with single-line doc comments.
     $result = $method->invoke($this->sniff, $file, $function_ptr);
@@ -369,7 +364,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviderAnnotation');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $function_ptr);
     $this->assertNull($result);
@@ -394,7 +388,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviderAnnotation');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $function_ptr);
     $this->assertNull($result);
@@ -422,7 +415,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviderAttribute');
-    $method->setAccessible(TRUE);
 
     // Should return NULL if attribute is too far (>10 tokens).
     $result = $method->invoke($this->sniff, $file, $function_ptr);
@@ -446,7 +438,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviderAttribute');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $function_ptr);
     $this->assertNull($result);
@@ -469,7 +460,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviderAttribute');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $function_ptr);
     $this->assertNull($result);
@@ -492,7 +482,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviderAttribute');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $function_ptr);
     $this->assertNull($result);
@@ -515,7 +504,6 @@ PHP;
 
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviderAttribute');
-    $method->setAccessible(TRUE);
 
     $result = $method->invoke($this->sniff, $file, $function_ptr);
     $this->assertNull($result);
