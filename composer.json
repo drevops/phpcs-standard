@@ -24,6 +24,7 @@
     ],
     "homepage": "https://github.com/drevops/phpcs-standard",
     "support": {
+        "email": "support@drevops.com",
         "issues": "https://github.com/drevops/phpcs-standard/issues",
         "source": "https://github.com/drevops/phpcs-standard"
     },
