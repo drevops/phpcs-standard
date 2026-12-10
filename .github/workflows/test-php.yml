@@ -51,18 +51,22 @@ jobs:
 
       - name: Install dependencies
         shell: bash
+        env:
+          PHPCS_VERSION: ${{ matrix.phpcs-versions }}
+          DEPS: ${{ matrix.deps }}
+          PLATFORM_FLAG: ${{ (matrix.php-versions == '8.5' || matrix.php-versions == '8.6') && '--ignore-platform-req=php+' || '' }}
         run: |
-          if [[ "${{ matrix.phpcs-versions }}" == "3" ]]; then
+          if [[ "${PHPCS_VERSION}" == "3" ]]; then
             composer require squizlabs/php_codesniffer:^3.10 --no-update --with-all-dependencies
             composer require --dev drupal/coder:^8.3.31 --no-update --with-all-dependencies
           else
             composer require squizlabs/php_codesniffer:^4 --no-update --with-all-dependencies
             composer require --dev drupal/coder:^9.0.1 --no-update --with-all-dependencies
           fi
-          if [[ "${{ matrix.deps }}" == "lowest" ]]; then
-            composer update --no-scripts --prefer-lowest --prefer-stable ${{ (matrix.php-versions == '8.5' || matrix.php-versions == '8.6') && '--ignore-platform-req=php+' || '' }}
+          if [[ "${DEPS}" == "lowest" ]]; then
+            composer update --no-scripts --prefer-lowest --prefer-stable ${PLATFORM_FLAG:+"${PLATFORM_FLAG}"}
           else
-            composer install --no-scripts ${{ (matrix.php-versions == '8.5' || matrix.php-versions == '8.6') && '--ignore-platform-req=php+' || '' }}
+            composer install --no-scripts ${PLATFORM_FLAG:+"${PLATFORM_FLAG}"}
           fi
 
       - name: Validate composer.json
