@@ -1,0 +1,3 @@
+# Request the owner's review of changes to workflows and repository settings,
+# because they hold the release and CI controls.
+/.github/ @AlexSkrypnyk

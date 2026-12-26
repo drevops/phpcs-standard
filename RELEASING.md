@@ -10,7 +10,7 @@ A release publishes a version tag and its release notes, and attaches no files. 
 
 A version tag is 3 numbers with an optional suffix, such as `1.2.3` or `1.2.3-rc.1`. Tag only commits on `main`.
 
-The `Draft release notes` workflow keeps a draft release, with notes for every pull request merged into `main`.
+The `Draft release notes` workflow keeps a draft release, with notes for every pull request merged into `main` and every commit pushed to it without one.
 
 2 repository settings protect the tag:
 
@@ -27,9 +27,10 @@ To release a version:
 2. On the **Releases** page, click **Edit** on the draft release. Without a draft, click **Draft a new release**.
 3. Set the tag to a new version that has no tag yet, such as `1.2.3`. Set the target to `main`. GitHub ignores the target for a tag that already exists.
 4. Optional: Edit the release notes.
-5. Click **Publish release**. GitHub creates the tag.
-6. Confirm that the release page shows the release as **Immutable**.
-7. Confirm that [Packagist](https://packagist.org/packages/drevops/phpcs-standard) lists the new version.
+5. Delete any file attached to the draft. This project attaches none, and anyone with write access can add one.
+6. Click **Publish release**. GitHub creates the tag.
+7. Confirm that the release page shows the release as **Immutable**.
+8. Confirm that [Packagist](https://packagist.org/packages/drevops/phpcs-standard) lists the new version.
 
 ## Change the release process
 
