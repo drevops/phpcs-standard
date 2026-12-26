@@ -359,7 +359,7 @@ Other workflows:
 
 ### Updating from the template
 
-This project was created from [Scaffold](https://getscaffold.dev). To update it, fetch `https://raw.githubusercontent.com/AlexSkrypnyk/scaffold/main/.scaffold/skills/update-consumer-scaffold/SKILL.md` into `.claude/skills/update-consumer-scaffold/` (git-ignored) and follow it. The project layout diverges from the template (`tests/` rather than `tests/phpunit/`, the PHPCS matrix dimension), so port template changes file by file rather than rerunning `install.sh` over the tree. The template's `update-dependencies.yml` workflow is deliberately not used.
+This project was created from [Scaffold](https://getscaffold.dev). To update it, find the latest release with `gh release view --repo AlexSkrypnyk/scaffold --json tagName --jq .tagName`, fetch `https://raw.githubusercontent.com/AlexSkrypnyk/scaffold/refs/tags/TAG/.scaffold/skills/update-consumer-scaffold/SKILL.md` for that tag into `.claude/skills/update-consumer-scaffold/` (git-ignored) and follow it. The project layout diverges from the template (`tests/` rather than `tests/phpunit/`, the PHPCS matrix dimension), so port template changes file by file rather than rerunning `install.sh` over the tree.
 
 ## Code Style Conventions
 
