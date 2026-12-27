@@ -7,6 +7,7 @@ namespace DrevOps\PhpcsStandard\Tests\Unit;
 use DrevOps\Sniffs\TestingPractices\DataProviderMatchesTestNameSniff;
 use PHP_CodeSniffer\Ruleset;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Unit tests for DataProviderMatchesTestNameSniff.
@@ -623,6 +624,34 @@ PHP;
     $this->assertCount(1, $error_messages);
     $this->assertStringContainsString('Data provider method "dataProviderLogin"', $error_messages[0]);
     $this->assertStringContainsString('does not match test method "testUserLogin"', $error_messages[0]);
+  }
+
+  /**
+   * Tests that the message holds no character that a log could interpret.
+   *
+   * @param string $provider_name
+   *   The provider name in the annotation.
+   * @param string $expected
+   *   The provider name in the message.
+   */
+  #[DataProvider('dataProviderMessageIsPrintable')]
+  public function testMessageIsPrintable(string $provider_name, string $expected): void {
+    $file = $this->processCode("<?php\nclass ATest {\n  /**\n   * @dataProvider " . $provider_name . "\n   */\n  public function testUser() {}\n}\n");
+
+    $errors = array_merge(...array_merge(...array_values($file->getErrors())));
+    $this->assertCount(1, $errors);
+    $this->assertSame('Data provider method "' . $expected . '" does not match test method "testUser". Expected provider name to end with "User"', $errors[0]['message']);
+  }
+
+  public static function dataProviderMessageIsPrintable(): array {
+    return [
+      'method name' => ['provideOther', 'provideOther'],
+      'method name with multibyte characters' => ['provideÀé', 'provideÀé'],
+      'escape sequence' => ["a\x1b[2Kb", 'a??2Kb'],
+      '8-bit control character' => ["a\x9b2Kb", 'a?2Kb'],
+      'encoded control character' => ["a\u{9b}2Kb", 'a?2Kb'],
+      'logging command' => ['a ##vso[task.prependpath]/b', 'a ??vso?task.prependpath?/b'],
+    ];
   }
 
 }

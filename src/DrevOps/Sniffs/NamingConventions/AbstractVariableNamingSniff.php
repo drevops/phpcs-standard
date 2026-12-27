@@ -25,6 +25,16 @@ abstract class AbstractVariableNamingSniff implements Sniff {
   protected const array FUNCTION_TOKENS = [T_FUNCTION, T_CLOSURE, T_FN];
 
   /**
+   * Functions that access the variables of the calling scope by name.
+   */
+  protected const array SCOPE_FUNCTIONS = ['compact', 'extract', 'get_defined_vars'];
+
+  /**
+   * Tokens before a name that make it a member or a declaration.
+   */
+  protected const array MEMBER_TOKENS = [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION];
+
+  /**
    * The naming convention to enforce.
    *
    * Valid values: 'snakeCase', 'camelCase'
@@ -68,6 +78,20 @@ abstract class AbstractVariableNamingSniff implements Sniff {
    * Resolves the parameter names that ancestors declare for a method.
    */
   protected ?InheritanceResolver $inheritanceResolver = NULL;
+
+  /**
+   * The file, fixer loop and token count that the cached renames belong to.
+   *
+   * @var array{\PHP_CodeSniffer\Files\File, int, int}|null
+   */
+  protected ?array $renamesSource = NULL;
+
+  /**
+   * Renames keyed by variable scope and name, or NULL for an unsafe rename.
+   *
+   * @var array<string, array<int, string>|null>
+   */
+  protected array $renames = [];
 
   /**
    * {@inheritdoc}
@@ -407,67 +431,20 @@ abstract class AbstractVariableNamingSniff implements Sniff {
    *   TRUE if property, FALSE otherwise.
    */
   protected function isProperty(File $phpcs_file, int $stack_ptr): bool {
-    $tokens = $phpcs_file->getTokens();
+    $conditions = $phpcs_file->getTokens()[$stack_ptr]['conditions'] ?? [];
 
-    // Check if we're inside a class or trait.
-    $conditions = $tokens[$stack_ptr]['conditions'] ?? [];
-    $in_class_or_trait = FALSE;
-
-    foreach ($conditions as $condition_code) {
-      if (in_array($condition_code, [T_CLASS, T_TRAIT, T_ENUM], TRUE)) {
-        $in_class_or_trait = TRUE;
-        break;
-      }
-    }
-
-    if (!$in_class_or_trait) {
+    if (!in_array(end($conditions), ClassLikeParser::CLASS_LIKE_TOKENS, TRUE)) {
       return FALSE;
     }
 
-    // Check if preceded by visibility modifier or var keyword (skip whitespace,
-    // comments, static, readonly, type hints, and attributes).
-    $prev_token = $phpcs_file->findPrevious(
-      [
-        T_WHITESPACE,
-        T_COMMENT,
-        T_DOC_COMMENT,
-        T_STATIC,
-        T_READONLY,
-        T_STRING,
-        T_NS_SEPARATOR,
-        T_NULLABLE,
-        T_TYPE_UNION,
-        T_TYPE_INTERSECTION,
-        T_ATTRIBUTE,
-        T_ATTRIBUTE_END,
-        // PHP 8+ namespaced type tokens.
-        T_NAME_FULLY_QUALIFIED,
-        T_NAME_QUALIFIED,
-        T_NAME_RELATIVE,
-      ],
-      $stack_ptr - 1,
-      NULL,
-      TRUE
-    );
-
-    if ($prev_token !== FALSE) {
-      $prev_code = $tokens[$prev_token]['code'];
-      // If preceded by visibility modifier or var, it's a property (including
-      // promoted constructor properties).
-      if (in_array($prev_code, [T_PUBLIC, T_PROTECTED, T_PRIVATE, T_VAR], TRUE)) {
-        return TRUE;
-      }
+    if ($this->findParameterListOwner($phpcs_file, $stack_ptr) !== FALSE) {
+      return $this->isPromotedProperty($phpcs_file, $stack_ptr);
     }
 
-    // If inside a function/method/closure but NOT a promoted property, it's a
-    // local variable.
-    foreach ($conditions as $condition_code) {
-      if (in_array($condition_code, [T_FUNCTION, T_CLOSURE], TRUE)) {
-        return FALSE;
-      }
-    }
+    // Directly in a class body, only a constant value is not a property.
+    $start_ptr = $phpcs_file->findPrevious([T_CONST, T_SEMICOLON, T_OPEN_CURLY_BRACKET, T_CLOSE_CURLY_BRACKET], $stack_ptr - 1);
 
-    return FALSE;
+    return $start_ptr !== FALSE && $phpcs_file->getTokens()[$start_ptr]['code'] !== T_CONST;
   }
 
   /**
@@ -506,9 +483,7 @@ abstract class AbstractVariableNamingSniff implements Sniff {
   }
 
   /**
-   * Check if a variable is preceded by a visibility modifier.
-   *
-   * This indicates a promoted constructor property.
+   * Check if a variable is a promoted constructor property.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
@@ -516,45 +491,18 @@ abstract class AbstractVariableNamingSniff implements Sniff {
    *   The position of the variable token.
    *
    * @return bool
-   *   TRUE if preceded by visibility modifier, FALSE otherwise.
+   *   TRUE if promoted property, FALSE otherwise.
    */
   protected function isPromotedProperty(File $phpcs_file, int $stack_ptr): bool {
-    $tokens = $phpcs_file->getTokens();
+    $function_ptr = $this->findParameterListOwner($phpcs_file, $stack_ptr);
 
-    $prev_token = $phpcs_file->findPrevious(
-      [
-        T_WHITESPACE,
-        T_COMMENT,
-        T_DOC_COMMENT,
-        T_READONLY,
-        T_STRING,
-        T_NS_SEPARATOR,
-        T_NULLABLE,
-        T_TYPE_UNION,
-        T_TYPE_INTERSECTION,
-        T_ATTRIBUTE,
-        T_ATTRIBUTE_END,
-        // PHP 8+ namespaced type tokens.
-        T_NAME_FULLY_QUALIFIED,
-        T_NAME_QUALIFIED,
-        T_NAME_RELATIVE,
-      ],
-      $stack_ptr - 1,
-      NULL,
-      TRUE
-    );
-
-    if ($prev_token !== FALSE) {
-      $prev_code = $tokens[$prev_token]['code'];
-      return in_array($prev_code, [T_PUBLIC, T_PROTECTED, T_PRIVATE], TRUE);
+    if ($function_ptr === FALSE) {
+      return FALSE;
     }
 
-    // @codeCoverageIgnoreStart
-    // This is unreachable in valid PHP code - findPrevious() will always find
-    // at least one token (e.g., T_OPEN_TAG, T_OPEN_CURLY_BRACKET) before any
-    // variable. This return is defensive code for malformed token streams.
-    return FALSE;
-    // @codeCoverageIgnoreEnd
+    $visibilities = array_column($phpcs_file->getMethodParameters($function_ptr), 'property_visibility', 'token');
+
+    return isset($visibilities[$stack_ptr]);
   }
 
   /**
@@ -615,6 +563,495 @@ abstract class AbstractVariableNamingSniff implements Sniff {
     $inherited_names = $this->inheritanceResolver->getInheritedParameterNames($phpcs_file, $function_ptr);
 
     return $inherited_names === NULL || in_array($phpcs_file->getTokens()[$stack_ptr]['content'], $inherited_names, TRUE);
+  }
+
+  /**
+   * Find the functions through which a name refers to the same variable.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $stack_ptr
+   *   The position of the token that refers to the variable.
+   * @param string $var_name
+   *   The variable name (including $).
+   *
+   * @return non-empty-list<int>
+   *   Function token positions from the innermost function to the one that
+   *   owns the variable. The last position is 0 for the file scope.
+   */
+  protected function findVariableScope(File $phpcs_file, int $stack_ptr, string $var_name): array {
+    $owner_ptr = $this->findParameterListOwner($phpcs_file, $stack_ptr);
+
+    if ($owner_ptr !== FALSE) {
+      return [$owner_ptr];
+    }
+
+    $scope = [];
+    $function_ptr = $this->findEnclosingFunction($phpcs_file, $stack_ptr);
+
+    while ($function_ptr !== FALSE) {
+      $scope[] = $function_ptr;
+
+      if (in_array($var_name, $this->getParameterNames($phpcs_file, $function_ptr), TRUE) || !$this->capturesVariable($phpcs_file, $function_ptr, $var_name)) {
+        return $scope;
+      }
+
+      $function_ptr = $this->findEnclosingFunction($phpcs_file, $function_ptr);
+    }
+
+    $scope[] = 0;
+
+    return $scope;
+  }
+
+  /**
+   * Get the token replacements that rename a variable in its whole scope.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $stack_ptr
+   *   The position of the variable token.
+   * @param string $old_name
+   *   The old variable name (without $).
+   * @param string $new_name
+   *   The new variable name (without $).
+   *
+   * @return array<int, string>|null
+   *   New token contents keyed by position, or NULL when the rename could
+   *   change what the code does.
+   */
+  protected function getRenames(File $phpcs_file, int $stack_ptr, string $old_name, string $new_name): ?array {
+    // The fixer re-tokenizes the same File object on every pass.
+    $source = [$phpcs_file, $phpcs_file->fixer->loops, $phpcs_file->numTokens];
+
+    if ($this->renamesSource !== $source) {
+      $this->renamesSource = $source;
+      $this->renames = [];
+    }
+
+    $scope = $this->findVariableScope($phpcs_file, $stack_ptr, '$' . $old_name);
+    $scope_ptr = end($scope);
+    $key = $scope_ptr . ':' . $old_name;
+
+    if (!array_key_exists($key, $this->renames)) {
+      $this->renames[$key] = $this->isReserved($new_name) ? NULL : $this->findRenames($phpcs_file, $scope_ptr, $old_name, $new_name);
+    }
+
+    return $this->renames[$key];
+  }
+
+  /**
+   * Find the token replacements that rename a variable in its whole scope.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $scope_ptr
+   *   The position of the function that owns the variable, or 0 for the file
+   *   scope.
+   * @param string $old_name
+   *   The old variable name (without $).
+   * @param string $new_name
+   *   The new variable name (without $).
+   *
+   * @return array<int, string>|null
+   *   New token contents keyed by position, or NULL when the rename could
+   *   change what the code does.
+   */
+  protected function findRenames(File $phpcs_file, int $scope_ptr, string $old_name, string $new_name): ?array {
+    $var_name = '$' . $old_name;
+    $renames = [];
+    $functions = [];
+    $collisions = [];
+
+    foreach ($phpcs_file->getTokens() as $ptr => $token) {
+      if ($token['code'] === T_VARIABLE && $token['content'] !== $var_name) {
+        if ($this->isRenamedTo($token['content'], $new_name) && $this->isVariableUse($phpcs_file, $ptr)) {
+          $collisions[] = $ptr;
+        }
+
+        continue;
+      }
+
+      $content = $this->renameInToken($phpcs_file, $ptr, $old_name, $new_name);
+      $is_named = $content === NULL && $this->isAccessByName($phpcs_file, $ptr, $old_name);
+
+      if ($content === NULL && !$is_named) {
+        continue;
+      }
+
+      // A 'global' statement in any function refers to the file scope.
+      if ($is_named && $scope_ptr === 0 && $token['code'] === T_GLOBAL) {
+        return NULL;
+      }
+
+      $scope = $this->findVariableScope($phpcs_file, $ptr, $var_name);
+
+      if (end($scope) !== $scope_ptr) {
+        continue;
+      }
+
+      if ($content === NULL || $this->isAmbiguousInterpolation($phpcs_file, $ptr, $old_name)) {
+        return NULL;
+      }
+
+      $renames[$ptr] = $content;
+      $functions = array_merge($functions, $scope, $this->findImportingClosure($phpcs_file, $ptr));
+    }
+
+    foreach ($collisions as $ptr) {
+      $scope = array_merge($this->findVariableScope($phpcs_file, $ptr, $phpcs_file->getTokens()[$ptr]['content']), $this->findImportingClosure($phpcs_file, $ptr));
+
+      if (array_intersect($scope, $functions) !== []) {
+        return NULL;
+      }
+    }
+
+    return $renames;
+  }
+
+  /**
+   * Check if a variable has a name or gets it from the fixer.
+   *
+   * @param string $var_name
+   *   The variable name (including $).
+   * @param string $new_name
+   *   The name to compare with (without $).
+   *
+   * @return bool
+   *   TRUE if the variable has the name before or after fixing.
+   */
+  protected function isRenamedTo(string $var_name, string $new_name): bool {
+    $name = ltrim($var_name, '$');
+
+    return $name === $new_name || (!$this->hasLeadingUnderscore($name) && $this->toFormat($name) === $new_name);
+  }
+
+  /**
+   * Check if a variable token refers to a variable rather than a property.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $stack_ptr
+   *   The position of the variable token.
+   *
+   * @return bool
+   *   TRUE for a local variable or a parameter, FALSE for a property.
+   */
+  protected function isVariableUse(File $phpcs_file, int $stack_ptr): bool {
+    if ($this->isStaticPropertyAccess($phpcs_file, $stack_ptr)) {
+      // 'Name::$method()' calls the method named by a variable.
+      $next_ptr = $phpcs_file->findNext([T_WHITESPACE, T_COMMENT], $stack_ptr + 1, NULL, TRUE);
+
+      return $next_ptr !== FALSE && $phpcs_file->getTokens()[$next_ptr]['code'] === T_OPEN_PARENTHESIS;
+    }
+
+    return !$this->isProperty($phpcs_file, $stack_ptr) || $this->isPromotedProperty($phpcs_file, $stack_ptr);
+  }
+
+  /**
+   * Rename a variable in a token.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   * @param string $old_name
+   *   The old variable name (without $).
+   * @param string $new_name
+   *   The new variable name (without $).
+   *
+   * @return string|null
+   *   The new content, or NULL when the token does not contain the variable.
+   */
+  protected function renameInToken(File $phpcs_file, int $ptr, string $old_name, string $new_name): ?string {
+    $token = $phpcs_file->getTokens()[$ptr];
+
+    if ($token['code'] === T_VARIABLE) {
+      return $this->isVariableUse($phpcs_file, $ptr) ? '$' . $new_name : NULL;
+    }
+
+    if ($token['code'] !== T_DOUBLE_QUOTED_STRING && $token['code'] !== T_HEREDOC) {
+      return NULL;
+    }
+
+    // Matches '$name', '{$name' and '${name' unless the '$' is escaped.
+    $pattern = '/(?<!\\\\)(?:\\\\\\\\)*\$\{?\K' . preg_quote($old_name, '/') . '(?![a-zA-Z0-9_\x80-\xff])/';
+    $content = (string) preg_replace($pattern, $new_name, $token['content'], -1, $count);
+
+    return $count > 0 ? $content : NULL;
+  }
+
+  /**
+   * Check if an interpolated name could be something other than a variable.
+   *
+   * Within '{$...}' and '${...}', a name after '::' can be a static property,
+   * and a name between single quotes is literal text.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   * @param string $old_name
+   *   The variable name (without $).
+   *
+   * @return bool
+   *   TRUE if the name is ambiguous, FALSE otherwise.
+   */
+  protected function isAmbiguousInterpolation(File $phpcs_file, int $ptr, string $old_name): bool {
+    $tokens = $phpcs_file->getTokens();
+    $content = $tokens[$ptr]['content'];
+
+    // A multiline string has 1 token per line.
+    for ($i = $ptr - 1; $i >= 0 && $tokens[$i]['code'] === $tokens[$ptr]['code']; $i--) {
+      $content = $tokens[$i]['content'] . $content;
+    }
+
+    $quoted = '\'(?:[^\'\\\\]|\\\\.)*';
+
+    return preg_match('/(?:\{\$|\$\{)(?:[^{}\']|' . $quoted . '\')*?(?:::\s*|' . $quoted . ')\$' . preg_quote($old_name, '/') . '(?![a-zA-Z0-9_\x80-\xff])/s', $content) === 1;
+  }
+
+  /**
+   * Check if a token accesses variables by a name that cannot be renamed.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   * @param string $old_name
+   *   The variable name (without $).
+   *
+   * @return bool
+   *   TRUE for a 'global' statement that lists the variable, a variable
+   *   variable, and a call of a scope function that can reach the variable.
+   */
+  protected function isAccessByName(File $phpcs_file, int $ptr, string $old_name): bool {
+    $tokens = $phpcs_file->getTokens();
+
+    if ($tokens[$ptr]['code'] === T_DOLLAR) {
+      return TRUE;
+    }
+
+    if ($tokens[$ptr]['code'] === T_GLOBAL) {
+      return $phpcs_file->findNext(T_VARIABLE, $ptr + 1, NULL, FALSE, '$' . $old_name, TRUE) !== FALSE;
+    }
+
+    if ($tokens[$ptr]['code'] !== T_STRING && $tokens[$ptr]['code'] !== T_NAME_FULLY_QUALIFIED) {
+      return FALSE;
+    }
+
+    $function_name = strtolower(ltrim($tokens[$ptr]['content'], '\\'));
+
+    if (!in_array($function_name, self::SCOPE_FUNCTIONS, TRUE)) {
+      return FALSE;
+    }
+
+    $opener_ptr = $phpcs_file->findNext([T_WHITESPACE, T_COMMENT], $ptr + 1, NULL, TRUE);
+    $prev_ptr = $phpcs_file->findPrevious([T_WHITESPACE, T_COMMENT], $ptr - 1, NULL, TRUE);
+
+    if ($opener_ptr === FALSE || $tokens[$opener_ptr]['code'] !== T_OPEN_PARENTHESIS || in_array($tokens[$prev_ptr]['code'], self::MEMBER_TOKENS, TRUE)) {
+      return FALSE;
+    }
+
+    if ($function_name !== 'compact') {
+      return TRUE;
+    }
+
+    for ($i = $opener_ptr + 1; $i < ($tokens[$opener_ptr]['parenthesis_closer'] ?? $opener_ptr); $i++) {
+      if ($tokens[$i]['code'] === T_VARIABLE || ($tokens[$i]['code'] === T_CONSTANT_ENCAPSED_STRING && trim($tokens[$i]['content'], '\'"') === $old_name)) {
+        return TRUE;
+      }
+    }
+
+    return FALSE;
+  }
+
+  /**
+   * Find the closure whose 'use' clause contains a token.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   *
+   * @return list<int>
+   *   The position of the closure token, or an empty array.
+   */
+  protected function findImportingClosure(File $phpcs_file, int $ptr): array {
+    $tokens = $phpcs_file->getTokens();
+    $opener_ptr = array_key_last($tokens[$ptr]['nested_parenthesis'] ?? []);
+
+    if ($opener_ptr === NULL) {
+      return [];
+    }
+
+    $use_ptr = $phpcs_file->findPrevious([T_WHITESPACE, T_COMMENT], $opener_ptr - 1, NULL, TRUE);
+
+    if ($use_ptr === FALSE || $tokens[$use_ptr]['code'] !== T_USE) {
+      return [];
+    }
+
+    $closure_ptr = $phpcs_file->findPrevious(T_CLOSURE, $use_ptr - 1);
+
+    return $closure_ptr === FALSE ? [] : [$closure_ptr];
+  }
+
+  /**
+   * Apply token replacements as a single change.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param array<int, string> $renames
+   *   New token contents keyed by position.
+   *
+   * @codeCoverageIgnore
+   */
+  protected function applyRenames(File $phpcs_file, array $renames): void {
+    $phpcs_file->fixer->beginChangeset();
+
+    foreach ($renames as $ptr => $content) {
+      $phpcs_file->fixer->replaceToken($ptr, $content);
+    }
+
+    $phpcs_file->fixer->endChangeset();
+  }
+
+  /**
+   * Find preceding comment tokens for a variable.
+   *
+   * Searches backwards from the variable token, skipping whitespace, and
+   * collects all comment tokens until a non-whitespace/non-comment token
+   * is encountered.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $stack_ptr
+   *   The position of the variable token.
+   *
+   * @return array<int>
+   *   Array of comment token positions, or empty array if none found.
+   */
+  protected function findPrecedingComment(File $phpcs_file, int $stack_ptr): array {
+    $tokens = $phpcs_file->getTokens();
+    $comment_tokens = [];
+
+    $comment_types = [
+      T_COMMENT,
+      T_DOC_COMMENT_OPEN_TAG,
+      T_DOC_COMMENT_CLOSE_TAG,
+      T_DOC_COMMENT_STAR,
+      T_DOC_COMMENT_WHITESPACE,
+      T_DOC_COMMENT_TAG,
+      T_DOC_COMMENT_STRING,
+    ];
+
+    for ($i = $stack_ptr - 1; $i >= 0; $i--) {
+      $code = $tokens[$i]['code'];
+
+      if ($code === T_WHITESPACE) {
+        continue;
+      }
+
+      // Skip trailing comments on previous statements (e.g.,
+      // `$other = 1; // comment`). A T_COMMENT whose preceding
+      // non-whitespace token is on the same line is trailing, not preceding.
+      if ($code === T_COMMENT) {
+        $prev_non_ws = $phpcs_file->findPrevious(T_WHITESPACE, $i - 1, NULL, TRUE);
+        if ($prev_non_ws !== FALSE && $tokens[$prev_non_ws]['line'] === $tokens[$i]['line']) {
+          break;
+        }
+      }
+
+      if (in_array($code, $comment_types, TRUE)) {
+        $comment_tokens[] = $i;
+        continue;
+      }
+
+      // Hit a non-whitespace, non-comment token — stop.
+      break;
+    }
+
+    return $comment_tokens;
+  }
+
+  /**
+   * Fix variable references in preceding comment tokens.
+   *
+   * Replaces occurrences of the old variable name with the new one in
+   * comment tokens, respecting the configured comment types. Skips comments
+   * that contain references to multiple distinct variables.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param array<int> $comment_tokens
+   *   Array of comment token positions.
+   * @param string $old_name
+   *   The old variable name (without $).
+   * @param string $new_name
+   *   The new variable name (without $).
+   * @param string $fix_comment_types
+   *   Comma-separated comment types to fix: 'doc' and 'inline'.
+   *
+   * @codeCoverageIgnore
+   */
+  protected function fixCommentVariable(File $phpcs_file, array $comment_tokens, string $old_name, string $new_name, string $fix_comment_types): void {
+    if ($comment_tokens === []) {
+      return;
+    }
+
+    $tokens = $phpcs_file->getTokens();
+    $fix_types = array_map(trim(...), explode(',', $fix_comment_types));
+
+    // Collect text only from eligible comment token types to check for
+    // multiple variables. This prevents unrelated neighboring comments
+    // from blocking a valid fix.
+    $all_text = '';
+    foreach ($comment_tokens as $ptr) {
+      $code = $tokens[$ptr]['code'];
+      $is_doc = ($code === T_DOC_COMMENT_STRING);
+      $is_inline = ($code === T_COMMENT);
+      if (($is_doc && in_array('doc', $fix_types, TRUE)) || ($is_inline && in_array('inline', $fix_types, TRUE))) {
+        $all_text .= $tokens[$ptr]['content'];
+      }
+    }
+
+    // Count distinct $variable references in the eligible comment text.
+    preg_match_all('/\$[a-zA-Z_]\w*/', $all_text, $matches);
+    $unique_vars = array_unique($matches[0]);
+    if (count($unique_vars) > 1) {
+      // Multiple variables in comment — skip (requires manual fix).
+      return;
+    }
+
+    $pattern = '/\$' . preg_quote($old_name, '/') . '(?![a-zA-Z0-9_])/';
+
+    foreach ($comment_tokens as $ptr) {
+      $token = $tokens[$ptr];
+      $code = $token['code'];
+      $content = $token['content'];
+
+      // Check if this token type matches the configured fix types.
+      $is_doc = ($code === T_DOC_COMMENT_STRING);
+      $is_inline = ($code === T_COMMENT);
+
+      if ($is_doc && !in_array('doc', $fix_types, TRUE)) {
+        continue;
+      }
+
+      if ($is_inline && !in_array('inline', $fix_types, TRUE)) {
+        continue;
+      }
+
+      // Only process tokens that can contain variable references.
+      if (!$is_doc && !$is_inline) {
+        continue;
+      }
+
+      if (preg_match($pattern, $content) === 1) {
+        $new_content = (string) preg_replace($pattern, '$' . $new_name, $content);
+        $phpcs_file->fixer->replaceToken($ptr, $new_content);
+      }
+    }
   }
 
 }

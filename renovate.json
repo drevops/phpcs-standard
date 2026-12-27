@@ -29,7 +29,7 @@
         },
         {
             "matchPackageNames": ["*"],
-            "matchUpdateTypes": ["major"],
+            "matchUpdateTypes": ["major", "digest"],
             "automerge": false
         }
     ]

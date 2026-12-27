@@ -141,9 +141,13 @@ Base class (src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php
 - `findEnclosingFunction()` - Finds the innermost function, closure or arrow function whose body contains a token (innermost `conditions` entry, stopping at class-likes, then a backwards search for `T_FN`, which PHPCS never adds to `conditions`)
 - `findDeclaringFunction()` - Finds the function that declares a variable as a parameter, moving outwards only through closures that import it with `use` and through arrow functions
 - `capturesVariable()` - Checks if a closure (`use` clause) or an arrow function (always) takes a variable from the enclosing scope
-- `isPromotedProperty()` - Detects promoted constructor properties
+- `isPromotedProperty()` - Detects promoted constructor properties (via `property_visibility` of `File::getMethodParameters()`)
 - `isParameter()` - Checks if variable is a parameter (signature only, or with uses in bodies resolved through `findDeclaringFunction()`)
-- `isProperty()` - Distinguishes class properties from local variables
+- `isProperty()` - Distinguishes class properties from local variables (a variable directly in a class-like body and outside of a parameter list, or a promoted property)
+- `findVariableScope()` - Lists the functions through which a name refers to the same variable, from the innermost one to its owner (0 for the file scope)
+- `getRenames()` / `findRenames()` - Collects the replacements that rename a variable in its whole scope, including `T_DOUBLE_QUOTED_STRING` and `T_HEREDOC` tokens. Returns `NULL` when the rename could change behavior (name collision, reserved name, `global`, `compact()`, `extract()`, `get_defined_vars()`, variable variables, ambiguous interpolation); the sniff then calls `addError()` instead of `addFixableError()`
+- `applyRenames()` - Applies the replacements as 1 fixer changeset, so a conflict rolls back the whole rename
+- `fixCommentVariable()` - Renames a variable in the comments before its uses
 - `isInheritedParameter()` - Detects parameters whose name an ancestor declares for the same method (delegates to `InheritanceResolver`, created once with the root that `DrupalRootResolver` resolves from `$drupalRoot`)
 
 #### InheritanceResolver
@@ -213,7 +217,7 @@ Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 This project uses **two complementary testing approaches**:
 
-#### 1. Unit Tests (549 tests, 616 assertions, 100% coverage)
+#### 1. Unit Tests (618 tests, 691 assertions, 100% coverage)
 
 Tests are organized by class hierarchy:
 
@@ -279,7 +283,7 @@ Tests include:
 - `runPhpcbf()` fixes a copy that keeps the `.php` extension, because PHPCS 3 skips files without a known extension
 
 **Coverage:**
-- Line coverage: 100% (713/713 lines covered)
+- Line coverage: 100% (839/839 lines covered)
 - Reports: `.logs/.coverage-html/index.html` and `.logs/cobertura.xml`
 
 ### Code Quality Tools

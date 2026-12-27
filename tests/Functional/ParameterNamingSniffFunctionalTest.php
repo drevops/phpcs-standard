@@ -444,8 +444,8 @@ class ParameterNamingSniffFunctionalTest extends FunctionalTestCase {
   /**
    * Test that phpcbf renames nested function parameters consistently.
    *
-   * Runs both naming sniffs, as the signatures are renamed by ParameterNaming
-   * and the remaining uses by LocalVariableNaming on the next fixer loop.
+   * Runs both naming sniffs, as ParameterNaming renames parameters with their
+   * uses and LocalVariableNaming renames the local variables.
    */
   public function testPhpcbfRenamesNestedFunctionParameters(): void {
     $fixed = $this->runPhpcbf(
@@ -515,11 +515,12 @@ class ParameterNamingSniffFunctionalTest extends FunctionalTestCase {
     $this->assertStringContainsString('@param int $another_invalid', $fixed_content, 'Docblock @param should be fixed for second parameter');
 
     // Verify old parameter names are gone from signatures and docblocks.
-    // Note: Parameter usages in method bodies are NOT fixed by this sniff -
-    // that's the job of LocalVariableNamingSniff.
     $this->assertStringNotContainsString('function methodWithDocblock(string $invalidParam', $fixed_content, 'Old parameter name should not exist in signature');
     $this->assertStringNotContainsString('@param string $invalidParam', $fixed_content, 'Old parameter name should not exist in docblock');
     $this->assertStringNotContainsString('@param int $anotherInvalid', $fixed_content, 'Old parameter name should not exist in docblock');
+
+    // Verify that uses in the body are fixed with the signature.
+    $this->assertStringContainsString('echo $invalid_param . $another_invalid;', $fixed_content, 'Uses in the body should be fixed');
 
     // Verify complex types are preserved.
     $this->assertStringContainsString('array<string, mixed> $invalid_param', $fixed_content, 'Complex array type should be preserved');

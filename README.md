@@ -93,6 +93,16 @@ By default, both sniffs enforce `snakeCase`. Configure to use `camelCase`:
 </ruleset>
 ```
 
+### Auto-fix variable names
+
+`phpcbf` renames a variable or a parameter together with its uses in the same scope, including uses in double-quoted strings and heredocs.
+
+A violation is reported without an auto-fix when the rename could change what the code does:
+
+- The new name is reserved or already used in the scope.
+- The scope reaches variables by name with `global`, `compact()`, `extract()`, `get_defined_vars()` or a variable variable such as `$$name`.
+- An expression inside a string could refer to a static property or to literal text.
+
 ## `LocalVariableNaming`
 
 Enforces consistent naming convention for local variables inside functions/methods.
@@ -310,7 +320,13 @@ public function providerCustom() {}
 
 This sniff supports auto-fixing with `phpcbf`:
 - Renames provider methods to use the correct prefix
-- Updates all `@dataProvider` annotations to reference the new name
+- Updates the `@dataProvider` annotations, the `#[DataProvider]` attributes and the calls on `$this`, `self` and `static` in the same class
+
+A violation is reported without an auto-fix in these cases:
+
+- The class already has a method with the new name.
+- Another class in the file uses the provider's name and doesn't declare a method with that name.
+- The class refers to the provider in any other way, such as a callable array.
 
 ## `DataProviderMatchesTestName`
 
