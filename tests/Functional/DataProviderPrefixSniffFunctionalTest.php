@@ -98,6 +98,9 @@ class DataProviderPrefixSniffFunctionalTest extends FunctionalTestCase {
       'call on another object' => 'class ATest { ' . $test . ' public function provideUser() {} public function f() { return (new self())->provideUser(); } }',
       'call by class name' => 'class ATest { ' . $test . ' public function provideUser() {} public function f() { return ATest::provideUser(); } }',
       'callable array' => 'class ATest { ' . $test . ' public function provideUser() {} public function f() { return [$this, \'provideUser\']; } }',
+      'method named like the attribute' => 'class ATest { ' . $test . ' public function provideUser() {} public function f() { return $this->DataProvider(\'provideUser\'); } }',
+      'call in a child class in the file' => 'class ATest { ' . $test . ' public function provideUser() {} } class BTest extends ATest { public function f() { return $this->provideUser(); } }',
+      'attribute in a child class in the file' => 'class ATest { ' . $test . ' public function provideUser() {} } class BTest extends ATest { #[DataProvider(\'provideUser\')] public function testB($b) {} }',
       'function after the class' => 'class ATest { ' . $test . ' } function provideUser() {}',
       'provider of a parent class in the file' => 'class ATest { public function provideUser() {} } class BTest extends ATest { ' . $test . ' }',
       'provider used by a child class in the file' => 'class ATest { ' . $test . ' public function provideUser() {} } class BTest extends ATest { ' . $test . ' }',
@@ -117,6 +120,10 @@ class DataProviderPrefixSniffFunctionalTest extends FunctionalTestCase {
       'calls' => [
         'class ATest { ' . $test . ' public static function provideUser() {} public function f() { return [$this->provideUser(), self::provideUser(), static::provideUser(...), $this->provideUser]; } }',
         'class ATest { ' . str_replace('provideUser', 'dataProviderUser', $test) . ' public static function dataProviderUser() {} public function f() { return [$this->dataProviderUser(), self::dataProviderUser(), static::dataProviderUser(...), $this->provideUser]; } }',
+      ],
+      'letter case' => [
+        "// phpcs:set DrevOps.TestingPractices.DataProviderPrefix prefix provider\nclass ATest { " . str_replace('provideUser', 'ProviderUser', $test) . ' public function ProviderUser() {} }',
+        "// phpcs:set DrevOps.TestingPractices.DataProviderPrefix prefix provider\nclass ATest { " . str_replace('provideUser', 'providerUser', $test) . ' public function providerUser() {} }',
       ],
       'method of an unrelated class' => [
         'class ATest { ' . $test . ' public function provideUser() {} } class B extends C { public function provideUser() {} }',

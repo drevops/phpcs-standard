@@ -103,7 +103,7 @@ class DataProviderPrefixSniff implements Sniff {
     $error = 'Data provider method "%s" should start with prefix "%s", suggested name: "%s"';
     $data = [$function_name, $this->prefix, $suggested_name];
 
-    $renames = $this->findRenames($phpcsFile, $stackPtr, $function_name, $suggested_name);
+    $renames = $this->findRenames($phpcsFile, $function_name_ptr, $function_name, $suggested_name);
 
     // A partial or colliding rename breaks the test class.
     if ($renames === NULL) {
@@ -267,8 +267,8 @@ class DataProviderPrefixSniff implements Sniff {
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
-   * @param int $function_ptr
-   *   The position of the function token of the data provider.
+   * @param int $name_ptr
+   *   The position of the name in the declaration of the data provider.
    * @param string $old_name
    *   The old method name.
    * @param string $new_name
@@ -278,8 +278,8 @@ class DataProviderPrefixSniff implements Sniff {
    *   New token contents keyed by position, or NULL when the rename could
    *   leave a reference to the old name or duplicate another method.
    */
-  private function findRenames(File $phpcs_file, int $function_ptr, string $old_name, string $new_name): ?array {
-    $class_ptr = $this->findClassLike($phpcs_file, $function_ptr);
+  private function findRenames(File $phpcs_file, int $name_ptr, string $old_name, string $new_name): ?array {
+    $class_ptr = $this->findClassLike($phpcs_file, $name_ptr);
 
     if ($class_ptr === NULL) {
       return NULL;
@@ -298,7 +298,7 @@ class DataProviderPrefixSniff implements Sniff {
       $is_own = $token_class_ptr === $class_ptr;
 
       if ($this->isMethodName($phpcs_file, $ptr)) {
-        if ($is_own && $ptr !== $function_ptr && $this->isRenamedTo($token['content'], $old_name, $new_name)) {
+        if ($is_own && $ptr !== $name_ptr && $this->isRenamedTo($token['content'], $old_name, $new_name)) {
           return NULL;
         }
 
@@ -311,7 +311,13 @@ class DataProviderPrefixSniff implements Sniff {
         $referencing[$token_class_ptr] = TRUE;
         $renames += $is_own ? [$ptr => str_replace($old_name, $new_name, $token['content'])] : [];
       }
-      elseif ($is_own && $this->isReference($phpcs_file, $ptr, $old_name)) {
+      elseif ($this->isReference($phpcs_file, $ptr, $old_name)) {
+        if (!$is_own) {
+          $referencing[$token_class_ptr] = TRUE;
+
+          continue;
+        }
+
         $content = $this->renameReference($phpcs_file, $ptr, $new_name);
 
         if ($content === NULL) {
@@ -475,7 +481,7 @@ class DataProviderPrefixSniff implements Sniff {
       return in_array(strtolower($owner), ['$this', 'self', 'static'], TRUE) ? $new_name : NULL;
     }
 
-    if ($tokens[$prev_ptr]['code'] !== T_OPEN_PARENTHESIS || preg_match('/(^|\\\\)DataProvider$/', $owner) !== 1) {
+    if (empty($tokens[$ptr]['nested_attributes']) || $tokens[$prev_ptr]['code'] !== T_OPEN_PARENTHESIS || preg_match('/(^|\\\\)DataProvider$/', $owner) !== 1) {
       return NULL;
     }
 

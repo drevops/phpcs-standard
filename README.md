@@ -325,7 +325,7 @@ This sniff supports auto-fixing with `phpcbf`:
 A violation is reported without an auto-fix in these cases:
 
 - The class already has a method with the new name.
-- Another class in the file inherits the provider.
+- Another class in the file uses the provider's name and doesn't declare a method with that name.
 - The class refers to the provider in any other way, such as a callable array.
 
 ## `DataProviderMatchesTestName`

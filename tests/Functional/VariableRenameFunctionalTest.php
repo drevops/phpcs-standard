@@ -55,6 +55,9 @@ class VariableRenameFunctionalTest extends FunctionalTestCase {
       'reserved name' => 'function f() { $This = 1; }',
       'quoted name in an interpolated expression' => 'function f($a) { $fooBar = 1; return "{$a[\'$fooBar\']}"; }',
       'static property in an interpolated expression' => 'function f($a) { $fooBar = 1; return "{$a::$fooBar}"; }',
+      'static property after a space in an interpolated expression' => 'function f($a) { $fooBar = 1; return "{$a:: $fooBar}"; }',
+      'static property on the next line of a string' => "function f(\$a) { \$fooBar = 1; return \"{\$a::\n\$fooBar}\"; }",
+      'static property on the next line of a heredoc' => "function f(\$a) { \$fooBar = 1; return <<<TXT\n{\$a::\n\$fooBar}\nTXT;\n}",
       'property of an anonymous class' => 'return new class { public $isAllowed = TRUE; public function f() { return $this->isAllowed; } };',
       'nullable self property' => 'class A { private static ?self $theInstance = NULL; public static function f() { return self::$theInstance; } }',
       'second property of a declaration' => 'class A { public $a, $fooBar; }',
@@ -73,6 +76,10 @@ class VariableRenameFunctionalTest extends FunctionalTestCase {
       'quoted value in a string' => [
         'function f() { $fooBar = 1; return "a = \'$fooBar\' AND b = \'{$fooBar[\'k\']}\'"; }',
         'function f() { $foo_bar = 1; return "a = \'$foo_bar\' AND b = \'{$foo_bar[\'k\']}\'"; }',
+      ],
+      'multiline string' => [
+        "function f(\$a) { \$fooBar = 1; return \"{\$a::\$baz}\n\$fooBar\"; }",
+        "function f(\$a) { \$foo_bar = 1; return \"{\$a::\$baz}\n\$foo_bar\"; }",
       ],
       'single quoted string' => [
         'function f() { $fooBar = 1; return \'$fooBar\'; }',

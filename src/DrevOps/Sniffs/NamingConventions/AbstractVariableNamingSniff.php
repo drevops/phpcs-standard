@@ -690,7 +690,7 @@ abstract class AbstractVariableNamingSniff implements Sniff {
         continue;
       }
 
-      if ($content === NULL || $this->isAmbiguousInterpolation($token['content'], $old_name)) {
+      if ($content === NULL || $this->isAmbiguousInterpolation($phpcs_file, $ptr, $old_name)) {
         return NULL;
       }
 
@@ -787,16 +787,26 @@ abstract class AbstractVariableNamingSniff implements Sniff {
    * Within '{$...}', a name after '::' can be a static property, and a name
    * after a quote is literal text.
    *
-   * @param string $content
-   *   The token content.
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
    * @param string $old_name
    *   The variable name (without $).
    *
    * @return bool
    *   TRUE if the name is ambiguous, FALSE otherwise.
    */
-  protected function isAmbiguousInterpolation(string $content, string $old_name): bool {
-    return preg_match('/\{\$[^{}]*(?:::|\')\$' . preg_quote($old_name, '/') . '(?![a-zA-Z0-9_\x80-\xff])/', $content) === 1;
+  protected function isAmbiguousInterpolation(File $phpcs_file, int $ptr, string $old_name): bool {
+    $tokens = $phpcs_file->getTokens();
+    $content = $tokens[$ptr]['content'];
+
+    // A multiline string has 1 token per line.
+    for ($i = $ptr - 1; $i >= 0 && $tokens[$i]['code'] === $tokens[$ptr]['code']; $i--) {
+      $content = $tokens[$i]['content'] . $content;
+    }
+
+    return preg_match('/\{\$[^{}]*(?:::|\')\s*\$' . preg_quote($old_name, '/') . '(?![a-zA-Z0-9_\x80-\xff])/', $content) === 1;
   }
 
   /**
