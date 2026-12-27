@@ -21,21 +21,23 @@
 </div>
 
 ---
-[PHP_CodeSniffer](https://github.com/squizlabs/PHP_CodeSniffer) standard enforcing:
-- Consistent naming conventions for local variables and function/method parameters (configurable: `snakeCase` or `camelCase`)
-- PHPUnit data provider naming conventions and organization
+This [PHP_CodeSniffer](https://github.com/squizlabs/PHP_CodeSniffer) standard is for PHP developers who want consistent names in their code and PHPUnit tests. Follow this page to install it, run it and configure its sniffs. The sniffs check:
+- The names of local variables and parameters, in `snakeCase` or `camelCase`
+- The names of PHPUnit data providers, and their position before or after the tests that use them
 
 ## Installation
+
+The standard needs PHP 8.3 or later. It works with PHP_CodeSniffer 4, and with PHP_CodeSniffer 3 from version 3.10. To install it, run the following command in your project's root:
 
 ```bash
 composer require --dev drevops/phpcs-standard
 ```
 
-The standard is automatically registered via [phpcodesniffer-composer-installer](https://github.com/PHPCSStandards/composer-installer).
-
-Verify: `vendor/bin/phpcs -i` (should list `DrevOps`)
+The [phpcodesniffer-composer-installer](https://github.com/PHPCSStandards/composer-installer) plugin registers the standard with PHP_CodeSniffer. Confirm that `vendor/bin/phpcs -i` lists `DrevOps`.
 
 ## Usage
+
+To check your code or fix it, run these commands:
 
 ```bash
 # Check code
@@ -47,7 +49,7 @@ vendor/bin/phpcbf --standard=DrevOps path/to/code
 
 ## Configuration
 
-Create `phpcs.xml`:
+To use every sniff of the standard, create `phpcs.xml` in your project's root:
 
 ```xml
 <?xml version="1.0"?>
@@ -58,7 +60,7 @@ Create `phpcs.xml`:
 </ruleset>
 ```
 
-Use individual sniffs:
+To use only some of the sniffs, list the ones you want:
 
 ```xml
 <ruleset name="Custom Standards">
@@ -75,7 +77,7 @@ Use individual sniffs:
 
 ### Configure naming convention
 
-By default, both sniffs enforce `snakeCase`. Configure to use `camelCase`:
+`LocalVariableNaming` and `ParameterNaming` enforce `snakeCase` by default. To enforce `camelCase`, set `format` on both:
 
 ```xml
 <ruleset name="Custom Standards">
@@ -95,17 +97,36 @@ By default, both sniffs enforce `snakeCase`. Configure to use `camelCase`:
 
 ### Auto-fix variable names
 
-`phpcbf` renames a variable or a parameter together with its uses in the same scope, including uses in double-quoted strings and heredocs.
+`phpcbf` renames a variable or a parameter together with its uses in the same scope, including uses in double-quoted strings and heredocs. The scope includes the closures that import the variable and the arrow functions that capture it.
 
-A violation is reported without an auto-fix when the rename could change what the code does:
+A violation is reported without an auto-fix in these cases:
 
-- The new name is reserved or already used in the scope.
-- The scope reaches variables by name with `global`, `compact()`, `extract()`, `get_defined_vars()` or a variable variable such as `$$name`.
+- The new name is reserved, already used by another variable in the scope or also the new name of another variable in the scope.
+- The scope can reach the variable by name with `global`, `compact()`, `extract()`, `get_defined_vars()` or a variable variable such as `$$name`.
 - An expression inside a string could refer to a static property or to literal text.
+
+`phpcbf` leaves named arguments unchanged. After it renames `$orderId` to `$order_id`, change calls such as `processOrder(orderId: 1)` yourself.
+
+`phpcbf` also renames the variable in some comments:
+
+- For a parameter, it updates the `@param` tag and the doc comment directly before a use.
+- For a local variable, it updates the doc comment directly before a use.
+
+A comment directly before a use stays unchanged when it names more than 1 variable.
+
+To also update `//`, `#` and `/* */` comments directly before a use of a local variable, add `inline` to the `fixCommentTypes` property of `LocalVariableNaming`. The default is `doc`:
+
+```xml
+<rule ref="DrevOps.NamingConventions.LocalVariableNaming">
+  <properties>
+    <property name="fixCommentTypes" value="doc,inline"/>
+  </properties>
+</rule>
+```
 
 ## `LocalVariableNaming`
 
-Enforces consistent naming convention for local variables inside functions/methods.
+Checks the names of local variables against the configured `format`.
 
 **With `snakeCase` (default):**
 ```php
@@ -126,7 +147,8 @@ function processOrder() {
 Excludes:
 - Parameters, including their uses in closures that import them with `use` and in arrow functions (handled by `ParameterNaming`, see [Closures and arrow functions](#closures-and-arrow-functions))
 - Class properties (not enforced)
-- Reserved variables (`$this`, `$_GET`, `$_POST`, etc.)
+- Reserved variables: `$this`, `$argc`, `$argv` and PHP's superglobals, such as `$_GET`
+- Variables with a leading underscore, such as `$_unused`
 
 ### Error codes
 
@@ -142,7 +164,7 @@ $myVariable = 'value';
 
 ## `ParameterNaming`
 
-Enforces consistent naming convention for parameters of functions, methods, closures and arrow functions.
+Checks the names of parameters of functions, methods, closures and arrow functions against the configured `format`.
 
 **With `snakeCase` (default):**
 ```php
@@ -158,13 +180,16 @@ function processOrder($order_id, $user_data) {  // ✗ Error: NotCamelCase
 
 Excludes:
 - Parameters whose name an ancestor declares for the same method (see [Inherited parameters](#inherited-parameters))
-- Class properties (including promoted constructor properties)
+- Promoted constructor properties
+- Reserved variables and variables with a leading underscore, as in `LocalVariableNaming`
 
 ### Closures and arrow functions
 
 Parameters of closures, arrow functions and anonymous class methods are checked on their signature, the same way as function parameters.
 
-Inside a nested function, a variable still refers to the parameter when that function takes it from the enclosing scope: a closure lists it in `use`, and an arrow function captures the enclosing scope automatically. `LocalVariableNaming` skips those uses, so you get 1 error per parameter, on its declaration. A closure without `use` starts with an empty scope, and so does an anonymous class method, so a variable there with the parameter's name is a new local that `LocalVariableNaming` checks.
+A closure takes a parameter from the enclosing scope when it lists the parameter in `use`. An arrow function captures the enclosing scope automatically. `LocalVariableNaming` skips those uses, so you get 1 error per parameter, on its declaration.
+
+A closure without `use` starts with an empty scope, and so does an anonymous class method. A variable there with the parameter's name is a separate local variable, so `LocalVariableNaming` checks it.
 
 ```php
 function applyDiscount(array $prices, float $discountRate) {  // ✗ Error: NotSnakeCase
@@ -182,7 +207,7 @@ function applyDiscount(array $prices, float $discountRate) {  // ✗ Error: NotS
 
 ### Inherited parameters
 
-A parameter is skipped when an extended class, an implemented or extended interface, or a used trait declares the same method with a parameter of the same name. Keeping that name means named arguments written against the ancestor keep working. Everything else is checked, including interface and abstract methods that declare a signature for the first time.
+A parameter is skipped when an extended class, an implemented or extended interface, or a used trait declares the same method with a parameter of the same name. Keeping that name means named arguments written against the ancestor keep working. Every other parameter is checked, including interface and abstract methods that declare a signature for the first time.
 
 ```php
 interface Notifier {
@@ -204,7 +229,7 @@ Ancestors are looked up in this order:
 
 1. The file being checked.
 2. Classes already loaded by PHP_CodeSniffer, such as PHP's built-in classes and interfaces and PHP_CodeSniffer's own `Sniff` interface.
-3. Source files that your project's Composer autoloader maps. These files are tokenized, never included, so none of your code runs.
+3. Source files that your project's Composer autoloader maps. PHP_CodeSniffer tokenizes these files and never includes them, so none of your code runs.
 4. In a Drupal project, source files of modules, profiles and themes, tokenized the same way (see [Drupal projects](#drupal-projects)).
 
 If an ancestor can't be found and none of the ancestors that were found declares the method, all of the method's parameters are skipped. Private methods are always checked, because they can't implement or override an inherited signature.
@@ -213,7 +238,10 @@ Results depend on files other than the one being checked. If you run `phpcs` wit
 
 ### Drupal projects
 
-Drupal registers the namespaces of modules, profiles and themes at runtime rather than through Composer, so Composer can't find base classes such as `Drupal\views\Plugin\views\field\FieldPluginBase`. `ParameterNaming` maps those namespaces itself: it finds every `*.info.yml` file under the Drupal root, then maps `Drupal\<extension>\` to the extension's `src` directory and `Drupal\Tests\<extension>\` to its `tests/src` directory.
+Drupal registers the namespaces of modules, profiles and themes at runtime, so Composer can't find base classes such as `Drupal\views\Plugin\views\field\FieldPluginBase`. `ParameterNaming` maps those namespaces itself. It finds the `*.info.yml` file of each extension under the Drupal root, then maps 2 namespaces:
+
+- `Drupal\<extension>\` to the extension's `src` directory
+- `Drupal\Tests\<extension>\` to the extension's `tests/src` directory
 
 ```php
 namespace Drupal\my_module\Plugin\views\field;
@@ -227,9 +255,9 @@ class MyField extends FieldPluginBase {
 }
 ```
 
-The search covers `core/modules`, `core/profiles`, `core/themes`, `modules`, `profiles`, `themes`, and `modules`, `profiles` and `themes` under each `sites/*` directory, including submodules and test modules. When 2 extensions share a machine name, the one Drupal loads wins: `sites/*` over the top-level directories, and those over `core`. The scan runs at most once per `phpcs` run, and only when Composer can't find an ancestor in a `Drupal\` namespace.
+The search covers the `modules`, `profiles` and `themes` directories in the Drupal root, in `core` and in each `sites/*` directory. It includes submodules and test modules. When 2 extensions share a machine name, the one in `sites/*` wins over the one in the Drupal root, and both win over `core`. Each `phpcs` or `phpcbf` process runs the search at most 1 time, and only when Composer can't find an ancestor in a `Drupal\` namespace.
 
-The Drupal root is detected through Composer, as the parent of the directory that `drupal/core` is installed into, so most projects don't need to configure anything. Set `drupalRoot` when the Drupal codebase lives somewhere else:
+`ParameterNaming` detects the Drupal root through Composer, so most projects need no configuration. Set `drupalRoot` when the Drupal codebase lives somewhere else:
 
 ```xml
 <rule ref="DrevOps">
@@ -239,13 +267,17 @@ The Drupal root is detected through Composer, as the parent of the directory tha
 </rule>
 ```
 
-| `drupalRoot` | Behaviour |
-|---|---|
-| Not set | The parent of the `drupal/core` install path: `web/core` gives `web`, `docroot/core` gives `docroot`, and `core` gives the project root. Without `drupal/core`, there's no discovery. |
-| A path | Replaces the detected root. A relative path resolves from the working directory. A path without `core/lib/Drupal.php` is reported as an error. |
-| `false` | No discovery. |
+The following table lists the values of `drupalRoot`:
 
-Namespaces outside Drupal extensions aren't discovered. Core's own test base classes, such as `Drupal\KernelTests\KernelTestBase` and `Drupal\Tests\BrowserTestBase`, live in `core/tests`, so they can't be found either: a test class method that none of the found ancestors declares has all of its parameters skipped. Add those namespaces to your project's Composer autoload and run `composer dump-autoload`, so `ParameterNaming` finds them through Composer:
+| `drupalRoot` | Behavior |
+|---|---|
+| Not set | The parent of the `drupal/core` install path. For example, `web/core` gives `web` and `core` gives the project root. Without `drupal/core`, there's no search. |
+| A path | Replaces the detected root. A relative path resolves from the working directory. A path without `core/lib/Drupal.php` is reported as an error. |
+| `false` | Turns the search off. |
+
+The search covers only the namespaces of extensions. Core's own test base classes, such as `Drupal\KernelTests\KernelTestBase` and `Drupal\Tests\BrowserTestBase`, live in `core/tests`, outside every extension. When a test class extends one of them, `ParameterNaming` skips all the parameters of a method unless it finds the method in another ancestor.
+
+To check those methods, add core's test namespaces to your project's Composer autoload and run `composer dump-autoload`:
 
 ```json
 "autoload-dev": {
@@ -274,7 +306,7 @@ function process($legacyParam) {}
 
 ## `DataProviderPrefix`
 
-Enforces consistent naming prefix for PHPUnit data provider methods.
+Checks that PHPUnit data provider methods start with a prefix, `dataProvider` by default. It checks the methods named in a `@dataProvider` annotation in the same file.
 
 ```php
 class MyTest extends TestCase {
@@ -287,15 +319,25 @@ class MyTest extends TestCase {
         return [];
     }
 
-    public function providerUserLogin() {      // ✗ Error: InvalidPrefix
+    /**
+     * @dataProvider providerUserLogout
+     */
+    public function testUserLogout($data) {}
+
+    public function providerUserLogout() {     // ✗ Error: InvalidPrefix
         return [];
     }
 }
 ```
 
+Excludes:
+- Providers named only in a `#[DataProvider]` attribute
+- External providers (`ClassName::methodName`)
+- Non-test classes (see [Test classes](#test-classes))
+
 ### Configuration
 
-Customize the required prefix:
+To require a different prefix, change the value of `prefix`. The following example shows the default:
 
 ```xml
 <rule ref="DrevOps.TestingPractices.DataProviderPrefix">
@@ -318,34 +360,34 @@ public function providerCustom() {}
 
 ### Auto-fixing
 
-This sniff supports auto-fixing with `phpcbf`:
-- Renames provider methods to use the correct prefix
+`phpcbf` makes these changes:
+- Renames provider methods to use the configured prefix
 - Updates the `@dataProvider` annotations, the `#[DataProvider]` attributes and the calls on `$this`, `self` and `static` in the same class
 
 A violation is reported without an auto-fix in these cases:
 
-- The class already has a method with the new name.
+- Another method in the class has the new name or would get it.
 - Another class in the file uses the provider's name and doesn't declare a method with that name.
 - The class refers to the provider in any other way, such as a callable array.
 
+`phpcbf` leaves references in other files unchanged. When a test class in another file uses the provider, update that class yourself.
+
 ## `DataProviderMatchesTestName`
 
-Ensures data provider method names match their test method names.
+Checks that the name of a data provider ends with the name of its test method, without the `test` prefix. The error appears on the test method, and `phpcbf` doesn't fix it.
 
 ```php
 class MyTest extends TestCase {
     /**
      * @dataProvider dataProviderUserLogin
      */
-    public function testUserLogin($data) {}
+    public function testUserLogin($data) {}   // ✓ Valid - provider ends with "UserLogin"
 
-    public function dataProviderUserLogin() {  // ✓ Valid - ends with "UserLogin"
-        return [];
-    }
-
-    public function dataProviderLogin() {      // ✗ Error: InvalidProviderName
-        return [];                              //   Expected: ends with "UserLogin"
-    }
+    /**
+     * @dataProvider dataProviderLogout
+     */
+    public function testUserLogout($data) {}  // ✗ Error: InvalidProviderName
+                                              //   Expected: ends with "UserLogout"
 }
 ```
 
@@ -355,8 +397,8 @@ Supported formats:
 
 Excludes:
 - External providers (`ClassName::methodName`)
-- Non-test methods
-- Non-test classes
+- Methods whose name doesn't start with `test` and an uppercase letter
+- Non-test classes (see [Test classes](#test-classes))
 
 ### Error code
 
@@ -366,12 +408,12 @@ Excludes:
 
 ```php
 // phpcs:ignore DrevOps.TestingPractices.DataProviderMatchesTestName.InvalidProviderName
-public function dataProviderCustomName() {}
+public function testUserLogin($data) {}
 ```
 
 ## `DataProviderOrder`
 
-Enforces structural organization of test and data provider methods.
+Checks that data providers appear after the test methods that use them. You can require the opposite order with `providerPosition`. The sniff supports the same provider formats as `DataProviderMatchesTestName`, and `phpcbf` doesn't fix its violations.
 
 ```php
 class MyTest extends TestCase {
@@ -406,7 +448,7 @@ class MyTest extends TestCase {
 
 ### Configuration
 
-Reverse the ordering (provider before test):
+To require providers before their tests:
 
 ```xml
 <rule ref="DrevOps.TestingPractices.DataProviderOrder">
@@ -432,7 +474,13 @@ Options:
 public function dataProviderUserLogin() {}
 ```
 
+## Test classes
+
+The data provider sniffs check a class when its name ends with `Test` or `TestCase`, or when the name of its parent class ends with `TestCase`.
+
 ## Development
+
+The following commands install the dependencies, run the tests and check the code:
 
 ```bash
 composer install       # Install dependencies
@@ -452,9 +500,9 @@ The standard reads these inputs and runs none of the code in them:
 
 - The files you pass to `phpcs` or `phpcbf`. `phpcbf` writes its fixes back to them.
 - The source files of the ancestors that `ParameterNaming` looks up, found through your project's Composer autoloader and the Drupal extension directories. PHP_CodeSniffer tokenizes them.
-- The filenames under the Drupal root, to find each extension's `*.info.yml` file. The root comes from the `drupal/core` install path, or from the `drupalRoot` property, which turns the scan off when set to `false`. The scan follows symlinked directories, including links that point outside the root.
+- The filenames under the Drupal root, to find each extension's `*.info.yml` file. The root comes from the `drupal/core` install path, or from the `drupalRoot` property. Setting `drupalRoot` to `false` turns the scan off. The scan follows symlinked directories, including links that point outside the root.
 
-To report a vulnerability privately, follow [`SECURITY.md`](SECURITY.md). It also lists the versions that get security fixes.
+To report a vulnerability privately, follow [`SECURITY.md`](SECURITY.md). That page also lists the versions that get security fixes.
 
 ## License
 

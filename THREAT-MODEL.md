@@ -5,10 +5,10 @@
 This project is a PHP_CodeSniffer standard that Composer installs as a development dependency. `phpcs` and `phpcbf` load its sniffs on a developer's machine or in a CI job (assumed). The sniffs read PHP source and report naming and data provider violations. The fixers rewrite names in the checked files. The standard runs no service and opens no network connection. A release is a version tag on `main` with no attached files. The Composer archive leaves out `tests/` and the linter configuration files.
 
 ## Principals
-- P1 Author of checked code: anyone whose PHP source the tool checks, such as a contributor whose pull request runs in CI. Controls: file content, class names, directory names and `*.info.yml` filenames in the checked tree. Trusted for: nothing.
+- P1 Author of checked code: anyone whose PHP source the tool checks, such as a contributor whose pull request runs in CI. Controls: file content, class names, directory names and `*.info.yml` filenames in the checked tree, and the sniff properties that a `phpcs:set` comment in a checked file sets. PHP_CodeSniffer ignores these comments when the consumer passes `--ignore-annotations`. Trusted for: nothing.
 - P2 Fork contributor: opens a pull request against this repository. Controls: the pull request's code, title and branch. Trusted for: nothing.
 - P3 Upstream publisher: publishes the GitHub Actions, the Semgrep image and the Composer packages that this repository uses. Controls: the content of new versions. Trusted for: versions that are pinned and merged.
-- P4 Consumer: runs the tool. Controls: the ruleset, the `format`, `fixCommentTypes` and `drupalRoot` properties and the Composer autoloader. Trusted for: everything on their own machine.
+- P4 Consumer: runs the tool. Controls: the ruleset, the values it sets for the `format`, `fixCommentTypes`, `drupalRoot`, `prefix` and `providerPosition` properties, the command-line options and the Composer autoloader. Trusted for: everything on their own machine.
 - P5 Maintainer: holds the maintain or admin role. Controls: merges, tags, releases and repository settings. Trusted for: releases.
 
 ## Assets

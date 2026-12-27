@@ -4,15 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a PHP_CodeSniffer (PHPCS) standard package (`drevops/phpcs-standard`) that enforces custom coding conventions, specifically focused on configurable naming (snakeCase or camelCase) for local variables and parameters.
+This is a PHP_CodeSniffer (PHPCS) standard package (`drevops/phpcs-standard`) that enforces configurable naming (snakeCase or camelCase) for local variables and parameters, and the naming and order of PHPUnit data providers.
 
 **Key Goals:**
 - Enforce consistent naming conventions for local variables and function/method parameters
 - Support configurable formats: snakeCase (default) or camelCase
+- Enforce the prefix, the matching name and the position of PHPUnit data providers
 - Exclude class properties from naming enforcement (properties follow different conventions)
 - Preserve parameter names that an ancestor class, interface or trait declares for the same method
-- Resolve ancestors in Drupal extension namespaces, which Drupal registers at runtime rather than through Composer
-- Provide auto-fixing support via `phpcbf`
+- Resolve ancestors in Drupal extension namespaces, which Drupal registers at runtime
+- Fix variable, parameter and data provider prefix violations through `phpcbf`, and leave a violation unfixed when the rename could change behavior
 - Provide a standalone, reusable PHPCS standard for the DrevOps ecosystem
 
 ## Development Commands
@@ -23,7 +24,7 @@ composer install
 ```
 
 ### Linting
-Runs PHPCS, PHPStan, and Rector in dry-run mode:
+Runs PHPCS, PHPStan and Rector in dry-run mode:
 ```bash
 composer lint
 ```
@@ -66,11 +67,6 @@ Run a specific test method:
 ./vendor/bin/phpunit --filter testMethodName
 ```
 
-Update test fixtures (when tests fail due to expected output changes):
-```bash
-UPDATE_FIXTURES=1 ./vendor/bin/phpunit
-```
-
 ### Other Commands
 Reset dependencies:
 ```bash
@@ -87,7 +83,7 @@ composer normalize --dry-run
 
 ### Directory Structure
 - `src/DrevOps/` - Source code for the PHPCS standard
-  - `Helpers/` - Non-sniff classes (outside `Sniffs/`, so PHPCS does not register them)
+  - `Helpers/` - Non-sniff classes (outside `Sniffs/`, so PHPCS doesn't register them)
     - `ClassLikeDeclaration.php` - Value object: a class-like's name, ancestors and non-private method parameter names
     - `ClassLikeParser.php` - Reads class-like declarations, namespaces and imports from a token stream
     - `DrupalNamespaceMap.php` - Maps Drupal extension namespaces to their `src` and `tests/src` directories
@@ -95,8 +91,12 @@ composer normalize --dry-run
     - `InheritanceResolver.php` - Finds the parameter names that ancestors declare for a method
   - `Sniffs/NamingConventions/`
     - `AbstractVariableNamingSniff.php` - Base class with shared functionality
-    - `LocalVariableNamingSniff.php` - Enforces snake_case for local variables
-    - `ParameterNamingSniff.php` - Enforces snake_case for parameters
+    - `LocalVariableNamingSniff.php` - Enforces the configured format for local variables
+    - `ParameterNamingSniff.php` - Enforces the configured format for parameters
+  - `Sniffs/TestingPractices/`
+    - `DataProviderPrefixSniff.php` - Enforces a prefix for data provider names
+    - `DataProviderMatchesTestNameSniff.php` - Enforces that a data provider name ends with the test name
+    - `DataProviderOrderSniff.php` - Enforces the position of data providers relative to their tests
   - `ruleset.xml` - DrevOps standard definition
 - `tests/` - PHPUnit tests organized by type:
   - `Unit/` - Unit tests for individual sniff methods (using reflection)
@@ -107,15 +107,18 @@ composer normalize --dry-run
     - `DrupalNamespaceMapTest.php` - Tests extension discovery and class file lookup
     - `DrupalRootResolverTest.php` - Tests root detection and the `drupalRoot` values
     - `InheritanceResolverTest.php` - Tests ancestor lookup and inherited parameter names
+    - `DataProviderPrefixSniffTest.php` - Tests data provider prefix sniff
+    - `DataProviderMatchesTestNameSniffTest.php` - Tests data provider name sniff
+    - `DataProviderOrderSniffTest.php` - Tests data provider order sniff
     - `UnitTestCase.php` - Base test class with helper methods
-  - `Functional/` - Integration tests that run actual phpcs commands
+  - `Functional/` - Integration tests that run actual `phpcs` and `phpcbf` commands, and tests of the Release Drafter and Renovate configs
   - `Fixtures/` - Test fixture files with intentional violations
 - `.github/workflows/` - CI/CD pipelines
 - `phpcs.xml` - Project's own PHPCS configuration (based on Drupal standard)
 
 ### Sniff Implementation
 
-The standard uses an **abstract base class pattern** with two concrete implementations:
+The 2 naming sniffs extend an **abstract base class**. The 3 data provider sniffs implement the PHPCS `Sniff` interface directly.
 
 #### AbstractVariableNamingSniff
 
@@ -127,7 +130,8 @@ Base class (src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php
 
 **Core methods:**
 - `register()` - Registers T_VARIABLE token for processing
-- `isReserved()` - Identifies PHP reserved variables ($this, $_GET, etc.)
+- `isReserved()` - Identifies PHP reserved variables (`$this`, `$argc`, `$argv` and the superglobals)
+- `hasLeadingUnderscore()` - Identifies names that both sniffs skip, such as `$_unused`
 - `isSnakeCase()` - Validates snake_case format using regex
 - `isCamelCase()` - Validates camelCase format using regex
 - `isValidFormat()` - Validates variable name against configured format
@@ -136,18 +140,19 @@ Base class (src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php
 - `toFormat()` - Converts variable name to the configured format
 
 **Helper methods:**
-- `getParameterNames()` - Extracts parameter names from a function, closure or arrow function signature, or from a closure `use` clause (via `File::getMethodParameters()`; a `use` clause without parentheses yields no names instead of an exception)
-- `findParameterListOwner()` - Finds the function, closure or arrow function whose parameter list contains a variable (from `nested_parenthesis`; a closure body nested in the list, as a PHP 8.5 default value or attribute argument, does not count)
+- `getParameterNames()` - Extracts parameter names from a function, closure or arrow function signature, or from a closure `use` clause (through `File::getMethodParameters()`; a `use` clause without parentheses yields no names instead of an exception)
+- `findParameterListOwner()` - Finds the function, closure or arrow function whose parameter list contains a variable (from `nested_parenthesis`; a closure body nested in the list, as a PHP 8.5 default value or attribute argument, doesn't count)
 - `findEnclosingFunction()` - Finds the innermost function, closure or arrow function whose body contains a token (innermost `conditions` entry, stopping at class-likes, then a backwards search for `T_FN`, which PHPCS never adds to `conditions`)
 - `findDeclaringFunction()` - Finds the function that declares a variable as a parameter, moving outwards only through closures that import it with `use` and through arrow functions
 - `capturesVariable()` - Checks if a closure (`use` clause) or an arrow function (always) takes a variable from the enclosing scope
-- `isPromotedProperty()` - Detects promoted constructor properties (via `property_visibility` of `File::getMethodParameters()`)
+- `isPromotedProperty()` - Detects promoted constructor properties (through `property_visibility` of `File::getMethodParameters()`)
 - `isParameter()` - Checks if variable is a parameter (signature only, or with uses in bodies resolved through `findDeclaringFunction()`)
 - `isProperty()` - Distinguishes class properties from local variables (a variable directly in a class-like body and outside of a parameter list, or a promoted property)
+- `isStaticPropertyAccess()` - Detects a variable after `::`, such as `self::$name`
 - `findVariableScope()` - Lists the functions through which a name refers to the same variable, from the innermost one to its owner (0 for the file scope)
 - `getRenames()` / `findRenames()` - Collects the replacements that rename a variable in its whole scope, including `T_DOUBLE_QUOTED_STRING` and `T_HEREDOC` tokens. Returns `NULL` when the rename could change behavior (name collision, reserved name, `global`, `compact()`, `extract()`, `get_defined_vars()`, variable variables, ambiguous interpolation); the sniff then calls `addError()` instead of `addFixableError()`
 - `applyRenames()` - Applies the replacements as 1 fixer changeset, so a conflict rolls back the whole rename
-- `fixCommentVariable()` - Renames a variable in the comments before its uses
+- `findPrecedingComment()` / `fixCommentVariable()` - Finds the comments directly before a use and renames the variable in them. Skips comments that name more than 1 variable
 - `isInheritedParameter()` - Detects parameters whose name an ancestor declares for the same method (delegates to `InheritanceResolver`, created once with the root that `DrupalRootResolver` resolves from `$drupalRoot`)
 
 #### InheritanceResolver
@@ -171,19 +176,23 @@ Turns the `drupalRoot` property into an absolute Drupal root or `NULL`:
 Maps `Drupal\<extension>\` to `<extension>/src` and `Drupal\Tests\<extension>\` to `<extension>/tests/src`:
 - Scans `core/{modules,profiles,themes}`, `{modules,profiles,themes}` and `sites/*/{modules,profiles,themes}` recursively for `*.info.yml`, the same directories as Drupal's PHPUnit bootstrap. A later directory wins for a duplicate machine name (core < root < sites).
 - Skips hidden directories and the directories Drupal's extension discovery never enters (`src`, `vendor`, `node_modules`, `fixtures`, ...); scans `tests` for test modules and `config` for core's `config` module.
-- Follows symlinks, records real paths, and stops at directories already visited, so symlink cycles end.
+- Follows symlinks, records real paths and stops at directories already visited, so symlink cycles end.
 - Scans lazily on the first `Drupal\<extension>\<class>` lookup, once per instance; other namespaces return `NULL` without scanning.
 - Namespaces outside extensions (core's `Drupal\KernelTests\`, `Drupal\Tests\` in `core/tests`) are left to Composer.
 
 #### LocalVariableNamingSniff
 
-Enforces configurable naming convention for **local variables** inside functions/methods.
+Enforces configurable naming convention for **local variables** in functions, methods and the file scope.
+
+**Public property:** `$fixCommentTypes` - comma-separated comment types that the fixer updates: `doc` (default) and `inline`
 
 **What gets checked:**
 - ✅ Local variables inside function/method bodies, including variables a closure uses without importing them
 - ❌ Parameters of functions, methods, closures and arrow functions, including uses imported with `use` or captured by arrow functions (handled by ParameterNaming)
 - ❌ Class properties (not enforced)
-- ❌ Reserved PHP variables ($this, superglobals, etc.)
+- ❌ Reserved PHP variables and names with a leading underscore
+
+When it renames a variable, the fixer also updates the comments directly before a use, limited to the types in `$fixCommentTypes`.
 
 **Error codes:**
 - `DrevOps.NamingConventions.LocalVariableNaming.NotSnakeCase` (when format='snakeCase')
@@ -198,24 +207,49 @@ Enforces configurable naming convention for **function/method parameters**.
 - ❌ Local variables (handled by LocalVariableNaming)
 - ❌ Parameters whose name an ancestor class, interface or trait declares for the same method (renamed and extra parameters are checked; interface and abstract declarations are checked unless they redeclare an ancestor method)
 - ❌ Promoted constructor properties
+- ❌ Reserved PHP variables and names with a leading underscore
+
+The fixer renames the parameter in the signature, in the body, in the `@param` tag (`fixDocblockParam()`) and in the doc comments directly before its uses. It leaves named arguments in calls unchanged.
 
 **Error codes:**
 - `DrevOps.NamingConventions.ParameterNaming.NotSnakeCase` (when format='snakeCase')
 - `DrevOps.NamingConventions.ParameterNaming.NotCamelCase` (when format='camelCase')
 
+#### DataProviderPrefixSniff
+
+Enforces that a data provider name starts with `$prefix` (default: `dataProvider`). Error code: `DrevOps.TestingPractices.DataProviderPrefix.InvalidPrefix`.
+- Checks only the methods named in a `@dataProvider` annotation in the file, so a provider named only in a `#[DataProvider]` attribute is skipped.
+- `findRenames()` collects the declaration, the annotations, the attributes and the calls on `$this`, `self` and `static` in the class. The fixer applies them as 1 changeset.
+- `findRenames()` returns `NULL` in the following cases, and the sniff then calls `addError()` instead of `addFixableError()`:
+  - Another method in the class has the new name or would get it.
+  - Another class in the file names the provider without declaring it.
+  - The class refers to the provider in any other way.
+
+#### DataProviderMatchesTestNameSniff
+
+Enforces that a data provider name ends with the test name without its `test` prefix. Reads the `@dataProvider` annotation, then the `#[DataProvider]` attribute. Skips external providers (`ClassName::methodName`). Reports on the test method and has no fixer. Error code: `DrevOps.TestingPractices.DataProviderMatchesTestName.InvalidProviderName`.
+
+#### DataProviderOrderSniff
+
+Enforces that a data provider appears `after` (default) or `before` its test, as set in `$providerPosition`. Compares a shared provider with the first test that uses it. Reports on the provider method and has no fixer. Error codes:
+- `DrevOps.TestingPractices.DataProviderOrder.ProviderBeforeTest` (when providerPosition='after')
+- `DrevOps.TestingPractices.DataProviderOrder.ProviderAfterTest` (when providerPosition='before')
+
+All 3 data provider sniffs check a class whose name ends with `Test` or `TestCase`, or whose parent class name ends with `TestCase`.
+
 ### PHPCS Standard Registration
 
-The standard is automatically registered via:
+The standard is registered through these parts:
 1. `composer.json` declares `type: "phpcodesniffer-standard"`
 2. `extra.phpcodesniffer-standard` specifies the standard name: `"DrevOps"`
 3. `dealerdirect/phpcodesniffer-composer-installer` plugin handles registration
-4. Standard definition in `src/DrevOps/ruleset.xml` references the sniff
+4. Standard definition in `src/DrevOps/ruleset.xml` references the sniffs
 
 Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 ### Testing Strategy
 
-This project uses **two complementary testing approaches**:
+This project uses **2 complementary testing approaches**:
 
 #### 1. Unit Tests (618 tests, 691 assertions, 100% coverage)
 
@@ -223,7 +257,8 @@ Tests are organized by class hierarchy:
 
 **AbstractVariableNamingSniffTest.php**
 - Tests all shared base class methods using reflection
-- Tests: `isSnakeCase()`, `toSnakeCase()`, `isReserved()`, `register()`, `getParameterNames()`, `findParameterListOwner()`, `findEnclosingFunction()`, `findDeclaringFunction()`, `capturesVariable()`, `isParameter()`, `isProperty()`, `isPromotedProperty()`, `isInheritedParameter()`
+- Tests: `isSnakeCase()`, `toSnakeCase()`, `isCamelCase()`, `toCamelCase()`, `isValidFormat()`, `toFormat()`, `isReserved()`, `hasLeadingUnderscore()`, `register()`, `getParameterNames()`, `findParameterListOwner()`, `findEnclosingFunction()`, `findDeclaringFunction()`, `capturesVariable()`, `isParameter()`, `isProperty()`, `isPromotedProperty()`, `isStaticPropertyAccess()`, `isInheritedParameter()`
+- Tests renames with `fixCode()`
 - Each test uses concrete sniff instances (LocalVariableNamingSniff or ParameterNamingSniff) to access protected methods
 
 **LocalVariableNamingSniffTest.php**
@@ -232,22 +267,27 @@ Tests are organized by class hierarchy:
 - Validates that local variables are checked and parameters are skipped
 
 **ParameterNamingSniffTest.php**
-- Tests sniff-specific logic: error code constant, `register()`, and `process()` method
+- Tests sniff-specific logic: error code constant, `register()` and `process()` method
 - Configured to run only ParameterNaming sniff in isolation
 - Validates that parameters are checked and local variables are skipped
 - Includes tests for inherited parameter detection, with `drupalRoot` set on the ruleset's sniff instance
+
+**DataProviderPrefixSniffTest.php**, **DataProviderMatchesTestNameSniffTest.php** and **DataProviderOrderSniffTest.php**
+- Test each data provider sniff: test class detection, provider lookup and `process()`
+- `DataProviderPrefixSniffTest` also tests renames with `fixCode()`
 
 **ClassLikeParserTest.php** and **InheritanceResolverTest.php**
 - Cover namespaces, imports, name resolution, every class-like kind, same-file, reflected, Composer-located and Drupal-located ancestors, unresolved ancestors, cycles and caching
 - `InheritanceResolver` accepts a source locator closure, so tests can point class names at fixture files, and a Drupal root, so tests can point it at `tests/Fixtures/Drupal`
 
 **DrupalNamespaceMapTest.php** and **DrupalRootResolverTest.php**
-- `DrupalNamespaceMapTest` builds a Drupal root per data set in a `LocationsTrait` workspace, which also covers symlinked extensions, symlink cycles, unreadable directories (skipped when permissions are not enforced) and the single lazy scan
+- `DrupalNamespaceMapTest` builds a Drupal root per data set in a `LocationsTrait` workspace, which also covers symlinked extensions, symlink cycles, unreadable directories (skipped when permissions aren't enforced) and the single lazy scan
 - `DrupalRootResolverTest` switches the working directory to the project root, so relative `drupalRoot` paths resolve the same way everywhere
 
 **Key testing patterns:**
 - Use PHP reflection to test protected methods
 - Use `processCode()` helper to simulate PHPCS token processing
+- Use `fixCode()` helper to run the fixer and return the fixed code
 - Use `findVariableToken()` (with an optional occurrence), `findTokenByCode()` (with an optional occurrence), `findFunctionToken()` and `findFunctionTokenByName()` helpers to locate tokens
 - Lookups that return a token position are asserted with `assertFunctionLookup()`, which takes the expected token as a `[code, occurrence]` pair
 - Each concrete sniff test overrides `setUp()` to configure specific sniff isolation
@@ -263,15 +303,29 @@ Tests are organized by class hierarchy:
 - Run actual `phpcs` commands as external processes
 - Test complete PHPCS integration with JSON output parsing
 - Verify ParameterNaming sniff detection and error codes
-- Drupal discovery tests write a ruleset that sets `drupalRoot` on the standard and pass its path to `runPhpcs()`; `runPhpcsJson()` returns the violations for assertions that cannot match whole messages
+- Drupal discovery tests write a ruleset that sets `drupalRoot` on the standard and pass its path to `runPhpcs()`; `runPhpcsJson()` returns the violations for assertions that can't match whole messages
+
+**DataProviderPrefixSniffFunctionalTest.php**, **DataProviderMatchesTestNameSniffFunctionalTest.php** and **DataProviderOrderSniffFunctionalTest.php**
+- Verify detection and error codes of the data provider sniffs
+- `DataProviderPrefixSniffFunctionalTest` also runs `phpcbf` and verifies safe and unsafe renames
+
+**VariableRenameFunctionalTest.php**
+- Runs `phpcbf` and verifies that it renames every use of a variable or none of them
+
+**ReleaseDrafterConfigTest.php** and **RenovateConfigTest.php**
+- Verify the title escapes in `.github/release-drafter.yml` and the update types that `renovate.json` leaves for a maintainer
 
 Tests include:
 - Confirms violations are detected with correct error codes
-- Confirms correct exclusions (properties, inherited parameters, etc.)
+- Confirms correct exclusions, such as properties and inherited parameters
 - Validates clean code passes without errors
 
 **Test fixtures:**
 - `tests/Fixtures/VariableNaming.php` - Contains intentional violations
+- `tests/Fixtures/CommentVariableNaming.php` - Variable names in comments before their uses
+- `tests/Fixtures/ParameterDocblockMismatch.php` - Parameters with `@param` tags to fix
+- `tests/Fixtures/AttributedProperties.php` and `tests/Fixtures/AttributedPropertiesComplex.php` - Properties with attributes
+- `tests/Fixtures/DataProvider*.php` - Valid and invalid files for each data provider sniff
 - `tests/Fixtures/InheritedParameters.php` - Same-file ancestors: interfaces, abstract classes, renamed and extra parameters
 - `tests/Fixtures/InheritedParametersCrossFile.php` - Ancestors in other files, a PHPCS interface, internal classes, an enum, an anonymous class and an unresolved parent
 - `tests/Fixtures/Inheritance/` - One ancestor per file, autoloaded through the `autoload-dev` PSR-4 mapping so Composer can locate them
@@ -279,7 +333,7 @@ Tests include:
 - `tests/Fixtures/NestedFunctionParameters.php` - Closures, arrow functions and anonymous class methods: parameters, `use` imports, arrow function captures, shadowing and locals of nested functions
 - `tests/Fixtures/Valid.php` - Clean code for positive testing
 - Fixtures are excluded from linting in `phpcs.xml` and `rector.php`
-- No fixture file name ends in `Test.php`, as PHPUnit would load it as a test
+- No fixture filename ends in `Test.php`, as PHPUnit would load it as a test
 - `runPhpcbf()` fixes a copy that keeps the `.php` extension, because PHPCS 3 skips files without a known extension
 
 **Coverage:**
@@ -289,7 +343,7 @@ Tests include:
 ### Code Quality Tools
 
 1. **PHPCS** - Code style checking (Drupal standard + strict types)
-   - Project's `phpcs.xml` uses Drupal base + `Generic.PHP.RequireStrictTypes`
+   - Project's `phpcs.xml` uses Drupal base + `Generic.PHP.RequireStrictTypes` + this standard
    - Relaxes array line length and function comment rules for test files
 2. **PHPStan** (Level 9) - Static analysis with strict type checking
 3. **Rector** - Automated refactoring and code modernization targeting PHP 8.3+
@@ -301,7 +355,7 @@ Tests include:
 - **Namespace:** `DrevOps\` for sniff classes, `DrevOps\PhpcsStandard\Tests\` for tests
 - **Autoloading:** PSR-4 autoloading for both source and tests
 - **Strict Types:** All PHP files must declare `strict_types=1`
-- **Standard Name:** "DrevOps" (registered via composer plugin)
+- **Standard Name:** "DrevOps" (registered through a Composer plugin)
 - **Test Coverage:** Reports generated in `.logs/.coverage-html/` and `.logs/cobertura.xml`
 
 ## PHPCS Sniff Development Guidelines
@@ -317,7 +371,7 @@ When implementing or modifying sniffs:
 5. Register tokens in `register()` method (return array of T_* constants)
 6. Process tokens in `process(File $phpcsFile, $stackPtr)` method
 7. Use `addFixableError()` for violations that can be auto-fixed with phpcbf
-8. Mark auto-fix code blocks with `@codeCoverageIgnore` (not testable in unit tests)
+8. Mark auto-fix code blocks with `@codeCoverageIgnore`, and test the fix with `fixCode()` in a unit test and `runPhpcbf()` in a functional test
 9. Create both unit tests and functional tests:
    - Unit tests for internal method logic using reflection
    - Functional tests for complete PHPCS integration
@@ -346,7 +400,7 @@ Matrix: PHP 8.3, 8.4, 8.5, 8.6 x PHPCS 3, 4 x deps `normal`, `lowest` x `ubuntu-
 
 Workflow steps:
 1. Composer validation and normalization check
-2. Code standards check (`composer lint`, PHP 8.4 `normal` legs only) - can continue on error via `CI_LINT_IGNORE_FAILURE` variable
+2. Code standards check (`composer lint`, PHP 8.4 `normal` legs only) - can continue on error through the `CI_LINT_IGNORE_FAILURE` variable
 3. Tests with coverage (`composer test-coverage`)
 4. Coverage threshold check (`CI_CODE_COVERAGE_THRESHOLD` variable, default 80) and a sticky PR comment, on the PHP 8.4, PHPCS 4, `normal` leg
 5. Upload coverage artifacts
