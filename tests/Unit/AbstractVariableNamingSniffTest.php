@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace DrevOps\PhpcsStandard\Tests\Unit;
 
+use DrevOps\PhpcsStandard\Tests\Functional\VariableRenameFunctionalTest;
 use DrevOps\Sniffs\NamingConventions\AbstractVariableNamingSniff;
 use DrevOps\Sniffs\NamingConventions\LocalVariableNamingSniff;
 use DrevOps\Sniffs\NamingConventions\ParameterNamingSniff;
+use PHP_CodeSniffer\Ruleset;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 
 /**
  * Tests for AbstractVariableNamingSniff.
@@ -17,6 +20,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * LocalVariableNamingSniff as the concrete implementation.
  */
 #[CoversClass(AbstractVariableNamingSniff::class)]
+#[CoversClass(LocalVariableNamingSniff::class)]
+#[CoversClass(ParameterNamingSniff::class)]
 class AbstractVariableNamingSniffTest extends UnitTestCase {
 
   /**
@@ -1214,6 +1219,24 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
     $result = $method->invoke($sniff, $file, $variable_ptr);
 
     $this->assertSame($expected_ptr, $result);
+  }
+
+  /**
+   * Test that a variable is renamed in its whole scope, or not at all.
+   *
+   * @param string $code
+   *   The code to fix.
+   * @param string $expected
+   *   The fixed code.
+   * @param string $sniffs
+   *   The sniffs to run.
+   */
+  #[DataProviderExternal(VariableRenameFunctionalTest::class, 'dataProviderRename')]
+  public function testRename(string $code, string $expected, string $sniffs = VariableRenameFunctionalTest::BOTH_SNIFFS): void {
+    $this->config->sniffs = explode(',', $sniffs);
+    $this->ruleset = new Ruleset($this->config);
+
+    $this->assertSame("<?php\n" . $expected . "\n", $this->fixCode("<?php\n" . $code . "\n"));
   }
 
 }

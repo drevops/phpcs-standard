@@ -206,4 +206,21 @@ abstract class UnitTestCase extends TestCase {
     $this->fail('Trait token not found in token stream');
   }
 
+  /**
+   * Fix PHP code with the configured sniffs and return the result.
+   *
+   * @param string $code
+   *   The PHP code to fix.
+   *
+   * @return string
+   *   The fixed code.
+   */
+  protected function fixCode(string $code): string {
+    $file = $this->processCode($code);
+    $file->fixer->startFile($file);
+    $file->fixer->fixFile();
+
+    return $file->fixer->getContents();
+  }
+
 }

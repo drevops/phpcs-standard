@@ -74,7 +74,7 @@ class DataProviderMatchesTestNameSniff implements Sniff {
     // Check if provider name matches test name.
     if (!$this->providerMatchesTest($provider_name, $test_name)) {
       $error = 'Data provider method "%s" does not match test method "%s". Expected provider name to end with "%s"';
-      $data = [$provider_name, $method_name, $test_name];
+      $data = [$this->toPrintable($provider_name), $method_name, $test_name];
       $phpcsFile->addError($error, $method_name_ptr, self::CODE_INVALID_PROVIDER_NAME, $data);
     }
   }
@@ -273,6 +273,20 @@ class DataProviderMatchesTestNameSniff implements Sniff {
     }
     // @codeCoverageIgnoreEnd
     return $method_name;
+  }
+
+  /**
+   * Replaces the characters that a log or a terminal could interpret.
+   *
+   * @param string $text
+   *   The text from the checked file.
+   *
+   * @return string
+   *   The text with control characters, '#' and square brackets replaced by
+   *   '?'. A method name contains none of them.
+   */
+  private function toPrintable(string $text): string {
+    return (string) preg_replace('/[\x00-\x1F\x7F#\[\]]|\xC2[\x80-\x9F]|(?<![\x80-\xFF])[\x80-\x9F]/', '?', $text);
   }
 
   /**

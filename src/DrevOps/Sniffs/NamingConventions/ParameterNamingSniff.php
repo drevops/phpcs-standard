@@ -67,6 +67,15 @@ final class ParameterNamingSniff extends AbstractVariableNamingSniff {
         self::CODE_PARAMETER_NOT_SNAKE_CASE :
         self::CODE_PARAMETER_NOT_CAMEL_CASE;
 
+      $renames = $this->getRenames($phpcsFile, $stackPtr, $var_name, $suggestion);
+
+      // A partial or colliding rename changes what the checked code does.
+      if ($renames === NULL) {
+        $phpcsFile->addError($error, $stackPtr, $error_code, $data);
+
+        return;
+      }
+
       $fix = $phpcsFile->addFixableError(
         $error,
         $stackPtr,
@@ -78,10 +87,14 @@ final class ParameterNamingSniff extends AbstractVariableNamingSniff {
       // Auto-fix code only executes when running phpcbf (PHP Code Beautifier
       // and Fixer). Unit tests only check for error detection, not fixing.
       if ($fix === TRUE) {
-        $phpcsFile->fixer->replaceToken($stackPtr, '$' . $suggestion);
+        $this->applyRenames($phpcsFile, $renames);
 
         // Also fix the parameter name in the docblock @param tag if present.
         $this->fixDocblockParam($phpcsFile, $stackPtr, $var_name, $suggestion);
+
+        foreach (array_keys($renames) as $use_ptr) {
+          $this->fixCommentVariable($phpcsFile, $this->findPrecedingComment($phpcsFile, $use_ptr), $var_name, $suggestion, 'doc');
+        }
       }
       // @codeCoverageIgnoreEnd
     }

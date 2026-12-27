@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace DrevOps\PhpcsStandard\Tests\Unit;
 
+use DrevOps\PhpcsStandard\Tests\Functional\DataProviderPrefixSniffFunctionalTest;
 use DrevOps\Sniffs\TestingPractices\DataProviderPrefixSniff;
 use PHP_CodeSniffer\Ruleset;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 
 /**
  * Unit tests for DataProviderPrefixSniff.
@@ -551,6 +553,19 @@ PHP;
 
     // Should not have errors for closures.
     $this->assertEmpty($errors);
+  }
+
+  /**
+   * Tests that a provider is renamed with every reference, or not at all.
+   *
+   * @param string $code
+   *   The code to fix.
+   * @param string $expected
+   *   The fixed code.
+   */
+  #[DataProviderExternal(DataProviderPrefixSniffFunctionalTest::class, 'dataProviderRename')]
+  public function testRename(string $code, string $expected): void {
+    $this->assertSame("<?php\n" . $expected . "\n", $this->fixCode("<?php\n" . $code . "\n"));
   }
 
 }

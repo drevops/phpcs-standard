@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sniffs\TestingPractices;
 
+use DrevOps\Helpers\ClassLikeParser;
 use PHP_CodeSniffer\Files\File;
 use PHP_CodeSniffer\Sniffs\Sniff;
 
@@ -11,8 +12,9 @@ use PHP_CodeSniffer\Sniffs\Sniff;
  * Enforces naming conventions for PHPUnit data provider methods.
  *
  * This sniff ensures that data provider methods start with a configurable
- * prefix (default: "dataProvider"). It provides auto-fixing capabilities to
- * rename methods and update all references.
+ * prefix (default: "dataProvider"). It renames a method together with its
+ * references in the class, and reports the violation as not fixable when it
+ * cannot rename all of them.
  */
 class DataProviderPrefixSniff implements Sniff {
 
@@ -101,11 +103,20 @@ class DataProviderPrefixSniff implements Sniff {
     $error = 'Data provider method "%s" should start with prefix "%s", suggested name: "%s"';
     $data = [$function_name, $this->prefix, $suggested_name];
 
+    $renames = $this->findRenames($phpcsFile, $stackPtr, $function_name, $suggested_name);
+
+    // A partial or colliding rename breaks the test class.
+    if ($renames === NULL) {
+      $phpcsFile->addError($error, $function_name_ptr, self::CODE_INVALID_PREFIX, $data);
+
+      return;
+    }
+
     $fix = $phpcsFile->addFixableError($error, $function_name_ptr, self::CODE_INVALID_PREFIX, $data);
 
     // @codeCoverageIgnoreStart
     if ($fix === TRUE) {
-      $this->fixProviderName($phpcsFile, $function_name, $suggested_name);
+      $this->applyRenames($phpcsFile, $renames);
     }
     // @codeCoverageIgnoreEnd
   }
@@ -252,41 +263,245 @@ class DataProviderPrefixSniff implements Sniff {
   }
 
   /**
-   * Fixes the data provider method name throughout the file.
+   * Finds the token replacements that rename a data provider in its class.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
+   * @param int $function_ptr
+   *   The position of the function token of the data provider.
    * @param string $old_name
    *   The old method name.
    * @param string $new_name
    *   The new method name.
    *
-   * @codeCoverageIgnore
+   * @return array<int, string>|null
+   *   New token contents keyed by position, or NULL when the rename could
+   *   leave a reference to the old name or duplicate another method.
    */
-  private function fixProviderName(File $phpcs_file, string $old_name, string $new_name): void {
-    $tokens = $phpcs_file->getTokens();
+  private function findRenames(File $phpcs_file, int $function_ptr, string $old_name, string $new_name): ?array {
+    $class_ptr = $this->findClassLike($phpcs_file, $function_ptr);
 
-    // Fix the method declaration.
-    for ($i = 0; $i < $phpcs_file->numTokens; $i++) {
-      // Fix method name in function declaration.
-      if ($tokens[$i]['code'] === T_STRING && $tokens[$i]['content'] === $old_name) {
-        // Check if this is a function declaration.
-        $prev_ptr = $phpcs_file->findPrevious(T_WHITESPACE, $i - 1, NULL, TRUE);
-        if ($prev_ptr !== FALSE && $tokens[$prev_ptr]['code'] === T_FUNCTION) {
-          $phpcs_file->fixer->replaceToken($i, $new_name);
-        }
+    if ($class_ptr === NULL) {
+      return NULL;
+    }
+
+    $renames = [];
+    $declaring = [];
+    $referencing = [];
+
+    foreach ($phpcs_file->getTokens() as $ptr => $token) {
+      if (!in_array($token['code'], [T_STRING, T_CONSTANT_ENCAPSED_STRING, T_DOC_COMMENT_STRING], TRUE)) {
+        continue;
       }
 
-      // Fix @dataProvider annotations.
-      if ($tokens[$i]['code'] === T_DOC_COMMENT_STRING) {
-        $content = $tokens[$i]['content'];
-        // Check if this string is part of @dataProvider annotation.
-        $prev_tag = $phpcs_file->findPrevious(T_DOC_COMMENT_TAG, $i - 1, $i - 3);
-        if ($prev_tag !== FALSE && $tokens[$prev_tag]['content'] === '@dataProvider' && trim($content) === $old_name) {
-          $phpcs_file->fixer->replaceToken($i, $new_name);
+      $token_class_ptr = $this->findClassLike($phpcs_file, $ptr) ?? 0;
+      $is_own = $token_class_ptr === $class_ptr;
+
+      if ($this->isMethodName($phpcs_file, $ptr)) {
+        if ($is_own && $ptr !== $function_ptr && $this->isRenamedTo($token['content'], $old_name, $new_name)) {
+          return NULL;
         }
+
+        if (strcasecmp($token['content'], $old_name) === 0) {
+          $declaring[$token_class_ptr] = TRUE;
+          $renames += $is_own ? [$ptr => $new_name] : [];
+        }
+      }
+      elseif ($this->isProviderAnnotation($phpcs_file, $ptr, $old_name)) {
+        $referencing[$token_class_ptr] = TRUE;
+        $renames += $is_own ? [$ptr => str_replace($old_name, $new_name, $token['content'])] : [];
+      }
+      elseif ($is_own && $this->isReference($phpcs_file, $ptr, $old_name)) {
+        $content = $this->renameReference($phpcs_file, $ptr, $new_name);
+
+        if ($content === NULL) {
+          return NULL;
+        }
+
+        $renames[$ptr] = $content;
       }
     }
+
+    // A class that names the provider without declaring it uses an inherited
+    // method, which can be the one being renamed.
+    if (!isset($referencing[$class_ptr]) || array_diff_key($referencing, $declaring) !== []) {
+      return NULL;
+    }
+
+    return $renames;
+  }
+
+  /**
+   * Finds the innermost class-like that contains a token.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   *
+   * @return int|null
+   *   The position of the class-like token, or NULL outside of a class-like.
+   */
+  private function findClassLike(File $phpcs_file, int $ptr): ?int {
+    foreach (array_reverse($phpcs_file->getTokens()[$ptr]['conditions'], TRUE) as $condition_ptr => $condition_code) {
+      if (in_array($condition_code, ClassLikeParser::CLASS_LIKE_TOKENS, TRUE)) {
+        return $condition_ptr;
+      }
+    }
+
+    return NULL;
+  }
+
+  /**
+   * Checks if a token is the name in a method declaration.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   *
+   * @return bool
+   *   TRUE if the token names a declared method, FALSE otherwise.
+   */
+  private function isMethodName(File $phpcs_file, int $ptr): bool {
+    $tokens = $phpcs_file->getTokens();
+    $prev_ptr = $phpcs_file->findPrevious([T_WHITESPACE, T_BITWISE_AND], $ptr - 1, NULL, TRUE);
+
+    return $tokens[$ptr]['code'] === T_STRING
+      && $prev_ptr !== FALSE
+      && $tokens[$prev_ptr]['code'] === T_FUNCTION
+      && in_array(end($tokens[$prev_ptr]['conditions']), ClassLikeParser::CLASS_LIKE_TOKENS, TRUE);
+  }
+
+  /**
+   * Checks if another method has the new name before or after fixing.
+   *
+   * @param string $method_name
+   *   The name of the other method.
+   * @param string $old_name
+   *   The old name of the data provider.
+   * @param string $new_name
+   *   The new name of the data provider.
+   *
+   * @return bool
+   *   TRUE if the names collide, FALSE otherwise.
+   */
+  private function isRenamedTo(string $method_name, string $old_name, string $new_name): bool {
+    if (strcasecmp($method_name, $new_name) === 0) {
+      return TRUE;
+    }
+
+    return $method_name !== $old_name && isset($this->dataProviders[$method_name]) && !$this->hasCorrectPrefix($method_name) && strcasecmp($this->suggestName($method_name), $new_name) === 0;
+  }
+
+  /**
+   * Checks if a token is the method name of a data provider annotation.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   * @param string $name
+   *   The method name.
+   *
+   * @return bool
+   *   TRUE if the annotation names the method, FALSE otherwise.
+   */
+  private function isProviderAnnotation(File $phpcs_file, int $ptr, string $name): bool {
+    $tokens = $phpcs_file->getTokens();
+
+    if ($tokens[$ptr]['code'] !== T_DOC_COMMENT_STRING || trim($tokens[$ptr]['content']) !== $name) {
+      return FALSE;
+    }
+
+    $tag_ptr = $phpcs_file->findPrevious(T_DOC_COMMENT_TAG, $ptr - 1, $ptr - 3);
+
+    return $tag_ptr !== FALSE && $tokens[$tag_ptr]['content'] === '@dataProvider';
+  }
+
+  /**
+   * Checks if a token can refer to a method outside of an annotation.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   * @param string $name
+   *   The method name.
+   *
+   * @return bool
+   *   TRUE for a string with the method name and for a method call.
+   */
+  private function isReference(File $phpcs_file, int $ptr, string $name): bool {
+    $tokens = $phpcs_file->getTokens();
+
+    if ($tokens[$ptr]['code'] === T_CONSTANT_ENCAPSED_STRING) {
+      return strcasecmp(trim($tokens[$ptr]['content'], '\'"'), $name) === 0;
+    }
+
+    if ($tokens[$ptr]['code'] !== T_STRING || strcasecmp($tokens[$ptr]['content'], $name) !== 0) {
+      return FALSE;
+    }
+
+    $next_ptr = $phpcs_file->findNext(T_WHITESPACE, $ptr + 1, NULL, TRUE);
+    $prev_ptr = $phpcs_file->findPrevious(T_WHITESPACE, $ptr - 1, NULL, TRUE);
+
+    return $next_ptr !== FALSE
+      && $tokens[$next_ptr]['code'] === T_OPEN_PARENTHESIS
+      && in_array($tokens[$prev_ptr]['code'], [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON], TRUE);
+  }
+
+  /**
+   * Renames a method in a token that refers to it.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   * @param string $new_name
+   *   The new method name.
+   *
+   * @return string|null
+   *   The new content for a call on '$this', 'self' or 'static' and for the
+   *   argument of a DataProvider attribute. NULL for any other reference.
+   */
+  private function renameReference(File $phpcs_file, int $ptr, string $new_name): ?string {
+    $tokens = $phpcs_file->getTokens();
+    $prev_ptr = $phpcs_file->findPrevious(T_WHITESPACE, $ptr - 1, NULL, TRUE);
+    $owner_ptr = $phpcs_file->findPrevious(T_WHITESPACE, $prev_ptr - 1, NULL, TRUE);
+    $owner = $owner_ptr === FALSE ? '' : $tokens[$owner_ptr]['content'];
+
+    if ($tokens[$ptr]['code'] === T_STRING) {
+      return in_array(strtolower($owner), ['$this', 'self', 'static'], TRUE) ? $new_name : NULL;
+    }
+
+    if ($tokens[$prev_ptr]['code'] !== T_OPEN_PARENTHESIS || preg_match('/(^|\\\\)DataProvider$/', $owner) !== 1) {
+      return NULL;
+    }
+
+    $quote = $tokens[$ptr]['content'][0];
+
+    return $quote . $new_name . $quote;
+  }
+
+  /**
+   * Applies token replacements as a single change.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param array<int, string> $renames
+   *   New token contents keyed by position.
+   *
+   * @codeCoverageIgnore
+   */
+  private function applyRenames(File $phpcs_file, array $renames): void {
+    $phpcs_file->fixer->beginChangeset();
+
+    foreach ($renames as $ptr => $content) {
+      $phpcs_file->fixer->replaceToken($ptr, $content);
+    }
+
+    $phpcs_file->fixer->endChangeset();
   }
 
 }

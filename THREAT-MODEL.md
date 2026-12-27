@@ -46,7 +46,7 @@ This project is a PHP_CodeSniffer standard that Composer installs as a developme
 - reached by: P1, P4
 - input: the tokens and comments of checked files, and the sniff properties
 - invariants:
-  - I5 A name from checked code is escaped before it becomes part of a regular expression. Enforced: `src/DrevOps/Sniffs/NamingConventions/LocalVariableNamingSniff.php` `fixCommentVariable`, `src/DrevOps/Sniffs/NamingConventions/ParameterNamingSniff.php` `fixDocblockParam`.
+  - I5 A name from checked code is escaped before it becomes part of a regular expression. Enforced: `src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php` `renameInToken`, `isAmbiguousInterpolation`, `fixCommentVariable`, `src/DrevOps/Sniffs/NamingConventions/ParameterNamingSniff.php` `fixDocblockParam`.
   - I6 An unknown `format` value throws an exception. Enforced: `src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php` `isValidFormat`, `toFormat`.
 - sinks: `replaceToken()` of the PHP_CodeSniffer fixer
 
