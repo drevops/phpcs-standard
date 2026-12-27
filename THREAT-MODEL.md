@@ -59,7 +59,7 @@ This project is a PHP_CodeSniffer standard that Composer installs as a developme
   - I8 Every action and image is pinned to a commit or digest. Enforced: `.github/workflows/*.yml` `uses`, `renovate.json` `pinDigests`.
   - I9 Pull request workflows use the `pull_request` event, never `pull_request_target`. Enforced: `.github/workflows/*.yml` `on`.
   - I10 The checkout step leaves no token in the working copy. Enforced: `.github/workflows/test-php.yml` and `.github/workflows/audit.yml` `persist-credentials`.
-  - I11 Renovate leaves major and security updates open for a maintainer. Other updates can merge without a review after 3 days. Enforced: `renovate.json` `minimumReleaseAge`, `vulnerabilityAlerts`, `packageRules`.
+  - I11 Renovate leaves major, digest and security updates open for a maintainer. Other updates can merge without a review after 3 days. Enforced: `renovate.json` `minimumReleaseAge`, `vulnerabilityAlerts`, `packageRules`.
 - sinks: `contents: write` in `.github/workflows/draft-release-notes.yml`, `pull-requests: write` in `.github/workflows/test-php.yml` and `.github/workflows/assign-author.yml`
 
 ## Global invariants
