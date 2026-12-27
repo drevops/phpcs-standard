@@ -784,8 +784,8 @@ abstract class AbstractVariableNamingSniff implements Sniff {
   /**
    * Check if an interpolated name could be something other than a variable.
    *
-   * Within '{$...}', a name after '::' can be a static property, and a name
-   * after a quote is literal text.
+   * Within '{$...}' and '${...}', a name after '::' can be a static property,
+   * and a name between single quotes is literal text.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
@@ -806,7 +806,9 @@ abstract class AbstractVariableNamingSniff implements Sniff {
       $content = $tokens[$i]['content'] . $content;
     }
 
-    return preg_match('/\{\$[^{}]*(?:::|\')\s*\$' . preg_quote($old_name, '/') . '(?![a-zA-Z0-9_\x80-\xff])/', $content) === 1;
+    $quoted = '\'(?:[^\'\\\\]|\\\\.)*';
+
+    return preg_match('/(?:\{\$|\$\{)(?:[^{}\']|' . $quoted . '\')*?(?:::\s*|' . $quoted . ')\$' . preg_quote($old_name, '/') . '(?![a-zA-Z0-9_\x80-\xff])/s', $content) === 1;
   }
 
   /**

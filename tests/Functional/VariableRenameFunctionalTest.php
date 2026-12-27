@@ -54,6 +54,10 @@ class VariableRenameFunctionalTest extends FunctionalTestCase {
       'name of a parameter of an importing closure' => 'function f() { $fooBar = 1; return function ($foo_bar) use ($fooBar) {}; }',
       'reserved name' => 'function f() { $This = 1; }',
       'quoted name in an interpolated expression' => 'function f($a) { $fooBar = 1; return "{$a[\'$fooBar\']}"; }',
+      'name inside a quoted key' => 'function f($a) { $fooBar = 1; return "{$a[\'prefix $fooBar\']}"; }',
+      'name inside a quoted key with an escaped quote' => 'function f($a) { $fooBar = 1; return "{$a[\'it\\\'s $fooBar\']}"; }',
+      'name inside a quoted key after a dollar brace' => 'function f($a) { $fooBar = 1; return "${a[\'prefix $fooBar\']}"; }',
+      'name inside a quoted key of a heredoc' => "function f(\$a) { \$fooBar = 1; return <<<TXT\n{\$a['prefix \$fooBar']}\nTXT;\n}",
       'static property in an interpolated expression' => 'function f($a) { $fooBar = 1; return "{$a::$fooBar}"; }',
       'static property after a space in an interpolated expression' => 'function f($a) { $fooBar = 1; return "{$a:: $fooBar}"; }',
       'static property on the next line of a string' => "function f(\$a) { \$fooBar = 1; return \"{\$a::\n\$fooBar}\"; }",
@@ -76,6 +80,10 @@ class VariableRenameFunctionalTest extends FunctionalTestCase {
       'quoted value in a string' => [
         'function f() { $fooBar = 1; return "a = \'$fooBar\' AND b = \'{$fooBar[\'k\']}\'"; }',
         'function f() { $foo_bar = 1; return "a = \'$foo_bar\' AND b = \'{$foo_bar[\'k\']}\'"; }',
+      ],
+      'key after a quoted key' => [
+        'function f($a) { $fooBar = 1; return "{$a[\'x\'][$fooBar]} it\'s $fooBar"; }',
+        'function f($a) { $foo_bar = 1; return "{$a[\'x\'][$foo_bar]} it\'s $foo_bar"; }',
       ],
       'multiline string' => [
         "function f(\$a) { \$fooBar = 1; return \"{\$a::\$baz}\n\$fooBar\"; }",
