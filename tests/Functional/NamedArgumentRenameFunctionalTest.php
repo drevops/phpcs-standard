@@ -73,6 +73,14 @@ class NamedArgumentRenameFunctionalTest extends FunctionalTestCase {
         '1,2,3,4',
       ],
       'unpacked array for a class of another file' => ['class A { public function __construct($orderId) { echo $orderId; } } new A(1); $a = [[1, 2]]; echo count(new ArrayObject(...$a));', '12'],
+      'comment after the operator before the name of a function' => [
+        "function process(\$orderId) { echo \$orderId; } class A { public function process(...\$a) { echo \$a['orderId']; } } process(1); \$a = new A(); \$a-> // phpcs:ignore A.B.C\nprocess(orderId: 2);",
+        '12',
+      ],
+      'comment after the operator before the name of a method' => [
+        "class A { public function process(\$orderId) { echo \$orderId; } public function run() { \$this->\n// phpcs:ignore A.B.C\nprocess(orderId: 1); } } (new A())->run();",
+        '1',
+      ],
       'new in the text of a string' => ['class A { public function __construct(public $id, $orderId) { echo "new {$this->show($this->show($orderId))}"; } public function show($id) { return $id; } } new A(1, 2);', 'new 2'],
     ];
   }
@@ -138,6 +146,8 @@ class NamedArgumentRenameFunctionalTest extends FunctionalTestCase {
         'U1U2',
       ],
       'unpacked properties' => ['class A { public $orderId = 1; public function __construct($orderId = 0) { echo $orderId; } public function run() { new static(...get_object_vars($this)); } } (new A())->run();', '01'],
+      'unpacked array after a comment' => ["function process(\$orderId) { echo \$orderId; } \$a = ['orderId' => 1]; process(\n// phpcs:ignore A.B.C\n...\$a);", '1'],
+      'unpacked array after a doc comment in an array' => ['function process($orderId) { echo $orderId; } $a = ["orderId" => 1]; process(...[/** @var int[] $a */ ...$a]);', '1'],
       'unpacked object' => ['function process($orderId) { echo $orderId; } $a = new stdClass(); $a->orderId = 1; process(...(array) $a);', '1'],
       'unpacked properties of an iterated object' => [
         'class A { public $orderId = 1; public function __construct($orderId = 0) { echo $orderId; } public function run() { $a = []; foreach ($this as $k => $v) { $a[$k] = $v; } new self(...$a); } } (new A())->run();',

@@ -232,6 +232,10 @@ class NamedArgumentFinderTest extends UnitTestCase {
         'class A { function __construct($order_id) {} } class C extends B { function __construct($a) { parent::__construct(...$a); new parent(...$a); } }',
       ],
       'callable name after an unpacked array in a nested call' => ['function f($orderId) {} g(...h(...[2], b: "f"), ...$a);', 'function f($order_id) {} g(...h(...[2], b: "f"), ...$a);'],
+      'unpacked array for an inherited constructor of another file' => [
+        'class A extends R {} class B extends A { function g() { new static(...$a); new parent(...$a); new A(...$a); } } class C { function __construct($orderId) {} }',
+        'class A extends R {} class B extends A { function g() { new static(...$a); new parent(...$a); new A(...$a); } } class C { function __construct($order_id) {} }',
+      ],
       'new in the text of a string' => [
         'class A { function __construct($orderId) {} function f() { return "new {$this->g($this->h())} new {$this->g()} (new)"; } }',
         'class A { function __construct($order_id) {} function f() { return "new {$this->g($this->h())} new {$this->g()} (new)"; } }',
@@ -385,6 +389,10 @@ class NamedArgumentFinderTest extends UnitTestCase {
       'callable after a nested call' => ['function f($orderId) {} g(h(1), "f", ...$a);'],
       'unpacked array with the name for a class of another file' => ['class A { function __construct($orderId) {} } new B(...["orderId" => 1]);'],
       'unpacked array with the name for a parent class of another file' => ['class A { function __construct($orderId) {} } class C extends B { function g() { parent::__construct(...["orderId" => 1]); } }'],
+      'unpacked array for a constructor of a child class' => ['class A extends R { function g() { new static(...$a); } } class B extends A { function __construct($orderId) {} }'],
+      'unpacked array for a constructor of a parent class' => ['class A { function __construct($orderId) {} } class B extends A { use T; function g() { new self(...$a); } }'],
+      'unpacked array for a constructor of a parent class of the user of a trait' => ['trait T { function g() { new parent(...$a); } } class A { function __construct($orderId) {} } class B extends A { use T; }'],
+      'unpacked array with the name for an inherited constructor of another file' => ['class A extends R {} new A(...["orderId" => 1]); class C { function __construct($orderId) {} }'],
       'unpacked array for a class name in a variable' => ['class A { function __construct($orderId) {} } new $a(...$b);'],
       'unpacked array for static in a closure' => ['class A { function __construct($orderId) { return fn() => new static(...$a); } }'],
       'unpacked array for a class that is declared twice' => ['if ($a) { class A { function __construct($orderId) {} } } else { class A {} } new A(...$b);'],
@@ -424,6 +432,90 @@ class NamedArgumentFinderTest extends UnitTestCase {
       'call with a bracket that is not opened' => ['function f($orderId) {} f(orderId: 1]);'],
       'brace without a block' => ['function f($orderId) {} } f(orderId: 1);'],
     ];
+  }
+
+  /**
+   * Test that a comment at any position of a call does not change the result.
+   *
+   * @param string $code
+   *   The code to check.
+   * @param string|null $expected
+   *   The fixed code, or NULL when the rename is unsafe.
+   */
+  #[DataProvider('dataProviderComments')]
+  public function testComments(string $code, ?string $expected): void {
+    if ($expected !== NULL) {
+      $this->assertSame('<?php ' . $expected, $this->fixCode('<?php ' . $code));
+
+      return;
+    }
+
+    $file = $this->processCode('<?php ' . $code);
+
+    $this->assertGreaterThan(0, $file->getErrorCount());
+    $this->assertSame(0, $file->getFixableCount());
+  }
+
+  public static function dataProviderComments(): \Iterator {
+    $comments = [
+      'slashes' => "// a\n",
+      'hash' => "# a\n",
+      'block' => '/* a */',
+      'doc' => '/** @a b */',
+      'phpcs:ignore' => "// phpcs:ignore A.B.C\n",
+      'phpcs:disable' => "// phpcs:disable A.B.C\n",
+    ];
+    // '%1$s' is the comment, '%2$s' and '%3$s' are the name of the parameter
+    // and of an argument that passes it.
+    $safe = [
+      'before the operator' => 'class A { function f($%2$s) { $this %1$s->f(%3$s: 1); } }',
+      'after the operator' => 'class A { function f($%2$s) { $this-> %1$s f(%3$s: 1); } }',
+      'after the nullsafe operator' => 'class A { function f($%2$s) { $this?-> %1$s f(%3$s: 1); } }',
+      'before a double colon' => 'class A { static function f($%2$s) { self %1$s::f(%3$s: 1); } }',
+      'after a double colon' => 'class A { static function f($%2$s) { self:: %1$s f(%3$s: 1); } }',
+      'before the parenthesis' => 'function f($%2$s) {} f %1$s(%3$s: 1);',
+      'before the argument name' => 'function f($%2$s) {} f(%1$s %3$s: 1);',
+      'after a comma' => 'function f($a, $%2$s) {} f(1, %1$s %3$s: 1);',
+      'before the colon' => 'function f($%2$s) {} f(%3$s %1$s: 1);',
+      'after the colon' => 'function f($%2$s) {} f(%3$s: %1$s 1);',
+      'after new' => 'class A { function __construct($%2$s) {} } new %1$s A(%3$s: 1);',
+      'after a class name' => 'class A { function __construct($%2$s) {} } new A %1$s(%3$s: 1);',
+      'before the name of an attribute' => 'class A { function __construct($%2$s) {} } #[%1$s A(%3$s: 1)] function g() {}',
+      'before the name of a function' => 'function %1$s f($%2$s) {} f(%3$s: 1);',
+      'before the name of a parent class' => 'class A { function f($%2$s) {} } class B extends %1$s A { function g() { $this->f(%3$s: 1); } }',
+      'in an import' => 'namespace N { function f($%2$s) {} } namespace M { use %1$s function %1$s N\f %1$s as %1$s g; g(%3$s: 1); }',
+      'after the use of a closure' => 'namespace N; class A { static function f($%2$s) {} } $b = function () use %1$s($a) { A; }; A::f(%3$s: 1);',
+      'after the operator before the name of a function' => 'function f($%2$s) {} $a-> %1$s f(orderId: 1);',
+      'after the nullsafe operator before the name of a function' => 'function f($%2$s) {} $a?-> %1$s f(orderId: 1);',
+      'after a double colon before the name of a function' => 'function f($%2$s) {} A:: %1$s f(orderId: 1);',
+      'after new before the name of a function' => 'function f($%2$s) {} new %1$s F(orderId: 1);',
+      'in an unpacked list' => 'function f($%2$s) {} f(...%1$s [%1$s 1 %1$s, 1 %1$s => %1$s 2 %1$s] %1$s);',
+      'in a first-class callable' => 'function f($%2$s) {} $a = f %1$s(%1$s ... %1$s);',
+    ];
+    $unsafe = [
+      'after the operator of another object' => 'class A { function f($%2$s) {} } $a-> %1$s f(orderId: 1);',
+      'after new before a variable' => 'class A { function __construct($%2$s) {} } new %1$s $a(orderId: 1);',
+      'before an unpacked array' => 'function f($%2$s) {} f(%1$s ...$a);',
+      'before an unpacked array after a comma' => 'function f($a, $%2$s) {} f(1, %1$s ...$a);',
+      'after an ellipsis' => 'function f($%2$s) {} f(...%1$s $a);',
+      'before an unpacked array in a list' => 'function f($%2$s) {} f(...[%1$s ...$a]);',
+      'before a key in a list' => 'function f($%2$s) {} f(...[%1$s "orderId" => 1]);',
+      'before the parenthesis of a forwarding function' => 'function f($%2$s) {} call_user_func_array %1$s("f", ["orderId" => 1]);',
+      'before the array of a forwarding function' => 'function f($%2$s) {} call_user_func_array("f", %1$s $a);',
+      'in a passed first-class callable' => 'function f($%2$s) {} g(f %1$s(%1$s ... %1$s), orderId: 1);',
+      'in a passed class name' => 'class A { function __construct($%2$s) {} } g(A:: %1$s class, orderId: 1);',
+      'in a trait use' => 'trait T { static function f($%2$s) {} } class A { use T { f as %1$s protected %1$s g; } static function h() { self::g(orderId: 1); } }',
+    ];
+
+    foreach ($comments as $kind => $comment) {
+      foreach ($safe as $position => $code) {
+        yield $kind . ' ' . $position => [sprintf($code, $comment, 'orderId', 'orderId'), sprintf($code, $comment, 'order_id', 'order_id')];
+      }
+
+      foreach ($unsafe as $position => $code) {
+        yield $kind . ' ' . $position => [sprintf($code, $comment, 'orderId'), NULL];
+      }
+    }
   }
 
   /**
