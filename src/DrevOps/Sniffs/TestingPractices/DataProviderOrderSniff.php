@@ -118,7 +118,7 @@ class DataProviderOrderSniff implements Sniff {
   }
 
   /**
-   * Finds all provider methods with line numbers.
+   * Finds all methods of a class with line numbers.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
@@ -128,8 +128,8 @@ class DataProviderOrderSniff implements Sniff {
    *   The position of the class closing brace.
    *
    * @return array<string, int>
-   *   Map of provider names to line numbers:
-   *   ['providerName' => 456].
+   *   Map of method names to line numbers:
+   *   ['methodName' => 456].
    */
   private function findProviderMethods(File $phpcs_file, int $class_start, int $class_end): array {
     $tokens = $phpcs_file->getTokens();
@@ -152,14 +152,16 @@ class DataProviderOrderSniff implements Sniff {
   }
 
   /**
-   * Validates that providers appear after their tests.
+   * Validates that providers appear "after" or "before" their tests.
+   *
+   * The $providerPosition property sets the position.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
    * @param list<array{test: string, provider: string, line: int}> $tests
    *   An entry for each provider of each test, with the line of the test.
    * @param array<string, int> $providers
-   *   Map of provider names to line numbers.
+   *   Map of method names to line numbers.
    */
   private function validateOrder(File $phpcs_file, array $tests, array $providers): void {
     $checked_providers = [];
