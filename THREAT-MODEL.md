@@ -31,7 +31,7 @@ This project is a PHP_CodeSniffer standard that Composer installs as a developme
 
 ## Surfaces
 ### S1 Ancestor resolution
-- paths: `src/DrevOps/Helpers/**`
+- paths: `src/DrevOps/Helpers/**`, except `src/DrevOps/Helpers/DataProviderFinder.php`
 - reached by: P1, P4
 - input: class names and the `extends`, `implements` and `use` clauses of checked files, `*.info.yml` filenames and the `drupalRoot` property
 - invariants:
@@ -42,12 +42,13 @@ This project is a PHP_CodeSniffer standard that Composer installs as a developme
 - sinks: `file_get_contents()`, `scandir()`
 
 ### S2 Sniffs and fixers
-- paths: `src/DrevOps/Sniffs/**`, `src/DrevOps/ruleset.xml`
+- paths: `src/DrevOps/Sniffs/**`, `src/DrevOps/Helpers/DataProviderFinder.php`, `src/DrevOps/ruleset.xml`
 - reached by: P1, P4
 - input: the tokens and comments of checked files, and the sniff properties
 - invariants:
   - I5 A name from checked code is escaped before it becomes part of a regular expression. Enforced: `src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php` `renameInToken`, `isAmbiguousInterpolation`, `fixCommentVariable`, `src/DrevOps/Sniffs/NamingConventions/ParameterNamingSniff.php` `fixDocblockParam`.
   - I6 An unknown `format` value throws an exception. Enforced: `src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php` `isValidFormat`, `toFormat`.
+  - I12 A provider name from an annotation or an attribute has its control characters, `#` and square brackets replaced before it reaches a report, unless it equals the name of a method in the class. Enforced: `src/DrevOps/Sniffs/TestingPractices/DataProviderMatchesTestNameSniff.php` `toPrintable`, `src/DrevOps/Sniffs/TestingPractices/DataProviderOrderSniff.php` `validateOrder`.
 - sinks: `replaceToken()` of the PHP_CodeSniffer fixer
 
 ### S3 CI and release workflows
