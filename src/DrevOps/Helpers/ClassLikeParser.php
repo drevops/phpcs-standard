@@ -69,6 +69,54 @@ final class ClassLikeParser {
   }
 
   /**
+   * Reads the names in the 'extends' clause of a class-like.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being parsed.
+   * @param int $class_ptr
+   *   The position of the declaring token.
+   *
+   * @return list<string>
+   *   The names as written. Only an interface can extend more than 1. Empty
+   *   without a clause, and for a declaration without a body.
+   */
+  public function readExtendedNames(File $phpcs_file, int $class_ptr): array {
+    $opener = $phpcs_file->getTokens()[$class_ptr]['scope_opener'] ?? NULL;
+
+    if ($opener === NULL) {
+      return [];
+    }
+
+    $extends_ptr = $phpcs_file->findNext(T_EXTENDS, $this->findHeaderStart($phpcs_file, $class_ptr), $opener);
+
+    if ($extends_ptr === FALSE) {
+      return [];
+    }
+
+    $implements_ptr = $phpcs_file->findNext(T_IMPLEMENTS, $extends_ptr, $opener);
+
+    return $this->readNames($phpcs_file, $extends_ptr + 1, $implements_ptr === FALSE ? $opener : $implements_ptr);
+  }
+
+  /**
+   * Finds the position from which to search for the clauses of a class-like.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being parsed.
+   * @param int $class_ptr
+   *   The position of the declaring token.
+   *
+   * @return int
+   *   The end of the constructor arguments of an anonymous class, or the
+   *   declaring token.
+   */
+  protected function findHeaderStart(File $phpcs_file, int $class_ptr): int {
+    // Constructor arguments of an anonymous class can hold another anonymous
+    // class with its own 'extends' keyword.
+    return $phpcs_file->getTokens()[$class_ptr]['parenthesis_closer'] ?? $class_ptr;
+  }
+
+  /**
    * Checks if a T_NAMESPACE token declares a namespace.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
@@ -266,17 +314,8 @@ final class ClassLikeParser {
       $name = $short_name === '' ? NULL : ltrim($namespace . '\\' . $short_name, '\\');
     }
 
-    // Constructor arguments of an anonymous class can hold another anonymous
-    // class with its own 'extends' keyword.
-    $header_ptr = $tokens[$class_ptr]['parenthesis_closer'] ?? $class_ptr;
-    $extends_ptr = $phpcs_file->findNext(T_EXTENDS, $header_ptr, $opener);
-    $implements_ptr = $phpcs_file->findNext(T_IMPLEMENTS, $header_ptr, $opener);
-
-    $ancestor_names = [];
-
-    if ($extends_ptr !== FALSE) {
-      $ancestor_names = $this->readNames($phpcs_file, $extends_ptr + 1, $implements_ptr === FALSE ? $opener : $implements_ptr);
-    }
+    $ancestor_names = $this->readExtendedNames($phpcs_file, $class_ptr);
+    $implements_ptr = $phpcs_file->findNext(T_IMPLEMENTS, $this->findHeaderStart($phpcs_file, $class_ptr), $opener);
 
     if ($implements_ptr !== FALSE) {
       $ancestor_names = array_merge($ancestor_names, $this->readNames($phpcs_file, $implements_ptr + 1, $opener));

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sniffs\TestingPractices;
 
 use DrevOps\Helpers\DataProviderFinder;
+use DrevOps\Helpers\TestClassDetector;
 use PHP_CodeSniffer\Files\File;
 use PHP_CodeSniffer\Sniffs\Sniff;
 
@@ -41,7 +42,7 @@ class DataProviderMatchesTestNameSniff implements Sniff {
    * {@inheritdoc}
    */
   public function process(File $phpcsFile, $stackPtr): void {
-    if (!$this->isTestClass($phpcsFile, $stackPtr)) {
+    if (!(new TestClassDetector())->isTestClass($phpcsFile, $stackPtr)) {
       return;
     }
 
@@ -70,53 +71,6 @@ class DataProviderMatchesTestNameSniff implements Sniff {
       $data = [$this->toPrintable($provider_name), $method_name, $test_name];
       $phpcsFile->addError($error, $method_name_ptr, self::CODE_INVALID_PROVIDER_NAME, $data);
     }
-  }
-
-  /**
-   * Determines if the current file contains a test class.
-   *
-   * @param \PHP_CodeSniffer\Files\File $phpcs_file
-   *   The file being scanned.
-   * @param int $stack_ptr
-   *   The position of the current token.
-   *
-   * @return bool
-   *   TRUE if the file contains a test class, FALSE otherwise.
-   */
-  private function isTestClass(File $phpcs_file, int $stack_ptr): bool {
-    $tokens = $phpcs_file->getTokens();
-
-    $class_ptr = $phpcs_file->findPrevious(T_CLASS, $stack_ptr);
-    if ($class_ptr === FALSE) {
-      return FALSE;
-    }
-
-    $class_name_ptr = $phpcs_file->findNext(T_STRING, $class_ptr + 1, $class_ptr + 3);
-    // @codeCoverageIgnoreStart
-    if ($class_name_ptr === FALSE) {
-      return FALSE;
-    }
-    // @codeCoverageIgnoreEnd
-    $class_name = $tokens[$class_name_ptr]['content'];
-
-    if (preg_match('/Test(Case)?$/', $class_name) === 1) {
-      return TRUE;
-    }
-
-    // @codeCoverageIgnoreStart
-    $extends_ptr = $phpcs_file->findNext(T_EXTENDS, $class_ptr + 1, $tokens[$class_ptr]['scope_opener']);
-    if ($extends_ptr !== FALSE) {
-      $parent_class_ptr = $phpcs_file->findNext(T_STRING, $extends_ptr + 1, $tokens[$class_ptr]['scope_opener']);
-      if ($parent_class_ptr !== FALSE) {
-        $parent_class = $tokens[$parent_class_ptr]['content'];
-        if (preg_match('/TestCase$/', $parent_class) === 1) {
-          return TRUE;
-        }
-      }
-    }
-
-    return FALSE;
-    // @codeCoverageIgnoreEnd
   }
 
   /**

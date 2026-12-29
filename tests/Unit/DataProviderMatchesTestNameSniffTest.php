@@ -213,67 +213,6 @@ PHP;
   }
 
   /**
-   * Tests isTestClass with function not in class.
-   */
-  public function testIsTestClassWithFunctionNotInClass(): void {
-    $code = <<<'PHP'
-<?php
-function globalFunction() {}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('isTestClass');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertFalse($result);
-  }
-
-  /**
-   * Tests isTestClass with class extending TestCase.
-   */
-  public function testIsTestClassWithExtendsTestCase(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest extends TestCase {
-  public function testSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('isTestClass');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertTrue($result);
-  }
-
-  /**
-   * Tests isTestClass with class extending non-TestCase.
-   */
-  public function testIsTestClassWithExtendsNonTestCase(): void {
-    $code = <<<'PHP'
-<?php
-class MyClass extends BaseClass {
-  public function testSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('isTestClass');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertFalse($result);
-  }
-
-  /**
    * Tests process method with attribute-based provider.
    */
   public function testProcessWithAttributeProvider(): void {
@@ -455,6 +394,22 @@ PHP,
         [],
       ],
     ];
+  }
+
+  /**
+   * Tests that a class is checked by its name or the name of its parent.
+   *
+   * @param string $header
+   *   The class header.
+   * @param bool $is_checked
+   *   Whether the sniff checks the class.
+   */
+  #[DataProvider('dataProviderProcessChecksTestClass')]
+  public function testProcessChecksTestClass(string $header, bool $is_checked): void {
+    $file = $this->processCode("<?php\n" . $header . " {\n  public static function providerOther() {}\n  /** @dataProvider providerOther */\n  public function testLogin(\$data) {}\n}\n");
+
+    $expected = $is_checked ? ['Data provider method "providerOther" does not match test method "testLogin". Expected provider name to end with "Login"'] : [];
+    $this->assertSame($expected, $this->getErrorMessages($file));
   }
 
 }

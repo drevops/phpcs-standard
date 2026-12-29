@@ -100,4 +100,25 @@ class DataProviderOrderSniffFunctionalTest extends FunctionalTestCase {
     );
   }
 
+  /**
+   * Tests that a class with a qualified parent name is checked.
+   */
+  public function testQualifiedParentName(): void {
+    $this->runPhpcs(
+      static::$fixtures . DIRECTORY_SEPARATOR . 'DataProviderQualifiedParent.php',
+      [
+        [
+          'message' => 'Data provider method "providerLoginOther" (line 14) appears before test method "testLogin" (line 21). Providers should be defined after their test methods',
+          'source' => 'DrevOps.TestingPractices.DataProviderOrder.ProviderBeforeTest',
+          'fixable' => FALSE,
+        ],
+        [
+          'message' => 'Data provider method "providerLogoutOther" (line 30) appears before test method "testLogout" (line 37). Providers should be defined after their test methods',
+          'source' => 'DrevOps.TestingPractices.DataProviderOrder.ProviderBeforeTest',
+          'fixable' => FALSE,
+        ],
+      ]
+    );
+  }
+
 }

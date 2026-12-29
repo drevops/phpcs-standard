@@ -90,6 +90,7 @@ composer normalize --dry-run
     - `DrupalNamespaceMap.php` - Maps Drupal extension namespaces to their `src` and `tests/src` directories
     - `DrupalRootResolver.php` - Resolves the Drupal root from the `drupalRoot` property or the `drupal/core` install path
     - `InheritanceResolver.php` - Finds the parameter names that ancestors declare for a method
+    - `TestClassDetector.php` - Checks if a class is a test class by its name or its parent name
   - `Sniffs/NamingConventions/`
     - `AbstractVariableNamingSniff.php` - Base class with shared functionality
     - `LocalVariableNamingSniff.php` - Enforces the configured format for local variables
@@ -109,6 +110,7 @@ composer normalize --dry-run
     - `DrupalNamespaceMapTest.php` - Tests extension discovery and class file lookup
     - `DrupalRootResolverTest.php` - Tests root detection and the `drupalRoot` values
     - `InheritanceResolverTest.php` - Tests ancestor lookup and inherited parameter names
+    - `TestClassDetectorTest.php` - Tests the test class check
     - `DataProviderPrefixSniffTest.php` - Tests data provider prefix sniff
     - `DataProviderMatchesTestNameSniffTest.php` - Tests data provider name sniff
     - `DataProviderOrderSniffTest.php` - Tests data provider order sniff
@@ -225,6 +227,13 @@ Returns the names of the data providers of a method, keyed by the position of th
 - Skips external providers (`ClassName::methodName`) and attribute arguments that aren't a single string literal.
 - Repeats a name that the method gives more than once. Callers remove duplicates.
 
+#### TestClassDetector
+
+Decides whether the 3 data provider sniffs check a class. `isTestClass()` takes the position of a class token or of a token after it, and checks the nearest class at or before that position:
+- Returns `TRUE` when the class name ends with `Test` or `TestCase`, or when the parent name ends with `TestCase`.
+- Reads the parent name with `ClassLikeParser::readExtendedNames()`, so a short, qualified, fully qualified or relative name gives the same result on PHPCS 3 and 4.
+- Compares the parent name as written, without resolving imports.
+
 #### DataProviderPrefixSniff
 
 Enforces that a data provider name starts with `$prefix` (default: `dataProvider`). Error code: `DrevOps.TestingPractices.DataProviderPrefix.InvalidPrefix`.
@@ -245,8 +254,6 @@ Enforces that a data provider appears `after` (default) or `before` its test, as
 - `DrevOps.TestingPractices.DataProviderOrder.ProviderBeforeTest` (when providerPosition='after')
 - `DrevOps.TestingPractices.DataProviderOrder.ProviderAfterTest` (when providerPosition='before')
 
-All 3 data provider sniffs check a class whose name ends with `Test` or `TestCase`, or whose parent class name ends with `TestCase`.
-
 ### PHPCS Standard Registration
 
 The standard is registered through these parts:
@@ -261,7 +268,7 @@ Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 This project uses **2 complementary testing approaches**:
 
-#### 1. Unit Tests (661 tests, 734 assertions, 100% coverage)
+#### 1. Unit Tests (719 tests, 805 assertions, 100% coverage)
 
 Tests are organized by class hierarchy:
 
@@ -284,6 +291,7 @@ Tests are organized by class hierarchy:
 
 **DataProviderPrefixSniffTest.php**, **DataProviderMatchesTestNameSniffTest.php** and **DataProviderOrderSniffTest.php**
 - Test each data provider sniff: test class detection, provider lookup and `process()`
+- Share the class headers in `UnitTestCase::dataProviderProcessChecksTestClass()` with `TestClassDetectorTest`
 - `DataProviderPrefixSniffTest` also tests renames with `fixCode()`
 
 **ClassLikeParserTest.php** and **InheritanceResolverTest.php**
@@ -335,7 +343,7 @@ Tests include:
 - `tests/Fixtures/CommentVariableNaming.php` - Variable names in comments before their uses
 - `tests/Fixtures/ParameterDocblockMismatch.php` - Parameters with `@param` tags to fix
 - `tests/Fixtures/AttributedProperties.php` and `tests/Fixtures/AttributedPropertiesComplex.php` - Properties with attributes
-- `tests/Fixtures/DataProvider*.php` - Valid and invalid files for each data provider sniff. `DataProviderLookup.php` has every form that names a provider and is checked by both sniffs that use `DataProviderFinder`
+- `tests/Fixtures/DataProvider*.php` - Valid and invalid files for each data provider sniff. `DataProviderLookup.php` has every form that names a provider and is checked by both sniffs that use `DataProviderFinder`. `DataProviderQualifiedParent.php` has classes with a qualified and a fully qualified parent name and is checked by all 3 sniffs
 - `tests/Fixtures/InheritedParameters.php` - Same-file ancestors: interfaces, abstract classes, renamed and extra parameters
 - `tests/Fixtures/InheritedParametersCrossFile.php` - Ancestors in other files, a PHPCS interface, internal classes, an enum, an anonymous class and an unresolved parent
 - `tests/Fixtures/Inheritance/` - One ancestor per file, autoloaded through the `autoload-dev` PSR-4 mapping so Composer can locate them
@@ -347,7 +355,7 @@ Tests include:
 - `runPhpcbf()` fixes a copy that keeps the `.php` extension, because PHPCS 3 skips files without a known extension
 
 **Coverage:**
-- Line coverage: 100% (844/844 lines covered)
+- Line coverage: 100% (819/819 lines covered)
 - Reports: `.logs/.coverage-html/index.html` and `.logs/cobertura.xml`
 
 ### Code Quality Tools
