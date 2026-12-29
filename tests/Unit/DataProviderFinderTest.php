@@ -82,6 +82,7 @@ class DataProviderFinderTest extends UnitTestCase {
       'abstract private' => ["#[DataProvider('own')]\nabstract private function", ['own']],
       'comments and blank lines' => ["/** @dataProvider first */\n\n// Comment.\n#[DataProvider('second')]\n\n\n/* Comment. */\n// phpcs:ignore Foo.Bar.Baz\npublic /* Comment. */ function", ['first', 'second']],
       'reference' => ["#[DataProvider('own')]\npublic function &", ['own']],
+      'unclosed parenthesis in an attribute' => ["#[DataProvider('other']\npublic function", []],
     ];
   }
 

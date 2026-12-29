@@ -59,7 +59,9 @@ final class DataProviderFinder {
     for ($ptr = $function_ptr - 1; $ptr > 0; $ptr--) {
       $token = $tokens[$ptr];
 
-      if ($token['code'] === T_ATTRIBUTE_END) {
+      // The closer has no opener when the parentheses of the attribute are
+      // unbalanced.
+      if ($token['code'] === T_ATTRIBUTE_END && isset($token['attribute_opener'])) {
         $providers += $this->readAttributes($phpcs_file, $token['attribute_opener'], $ptr);
         $ptr = $token['attribute_opener'];
       }
