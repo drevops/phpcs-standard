@@ -30,7 +30,7 @@ class DataProviderPrefixSniff implements Sniff {
   /**
    * Error code for invalid prefix violations.
    */
-  private const string CODE_INVALID_PREFIX = 'InvalidPrefix';
+  protected const string CODE_INVALID_PREFIX = 'InvalidPrefix';
 
   /**
    * Tokens that hold the text of a string.
@@ -42,7 +42,7 @@ class DataProviderPrefixSniff implements Sniff {
    *
    * @var array<int, string>
    */
-  private array $dataProviders = [];
+  protected array $dataProviders = [];
 
   /**
    * The names in the cache of data providers, as keys.
@@ -159,7 +159,7 @@ class DataProviderPrefixSniff implements Sniff {
    *   Provider method names keyed by the position of the token that holds the
    *   name.
    */
-  private function findDataProviders(File $phpcs_file): array {
+  protected function findDataProviders(File $phpcs_file): array {
     $finder = new DataProviderFinder();
     $providers = [];
 
@@ -181,7 +181,7 @@ class DataProviderPrefixSniff implements Sniff {
    * @return bool
    *   TRUE if the name starts with the correct prefix, FALSE otherwise.
    */
-  private function hasCorrectPrefix(string $method_name): bool {
+  protected function hasCorrectPrefix(string $method_name): bool {
     return str_starts_with($method_name, $this->prefix);
   }
 
@@ -194,7 +194,7 @@ class DataProviderPrefixSniff implements Sniff {
    * @return string
    *   The suggested method name with the correct prefix.
    */
-  private function suggestName(string $current_name): string {
+  protected function suggestName(string $current_name): string {
     $name = $current_name;
     $common_prefixes = ['provider', 'provide', 'data', 'get'];
 
@@ -231,7 +231,7 @@ class DataProviderPrefixSniff implements Sniff {
    *   New token contents keyed by position, or NULL when the rename could
    *   leave a reference to the old name or duplicate another method.
    */
-  private function findRenames(File $phpcs_file, int $name_ptr, string $old_name, string $new_name): ?array {
+  protected function findRenames(File $phpcs_file, int $name_ptr, string $old_name, string $new_name): ?array {
     $class_ptr = $this->findClassLike($phpcs_file, $name_ptr) ?? 0;
     $finder = new DataProviderFinder();
     $related = $this->findRelatedClasses($phpcs_file, $class_ptr);
@@ -308,7 +308,7 @@ class DataProviderPrefixSniff implements Sniff {
    * @return int|null
    *   The position of the class-like token, or NULL outside of a class-like.
    */
-  private function findClassLike(File $phpcs_file, int $ptr): ?int {
+  protected function findClassLike(File $phpcs_file, int $ptr): ?int {
     foreach (array_reverse($phpcs_file->getTokens()[$ptr]['conditions'], TRUE) as $condition_ptr => $condition_code) {
       if (in_array($condition_code, ClassLikeParser::CLASS_LIKE_TOKENS, TRUE)) {
         return $condition_ptr;
@@ -429,7 +429,7 @@ class DataProviderPrefixSniff implements Sniff {
    * @return bool
    *   TRUE if the token names a declared method, FALSE otherwise.
    */
-  private function isMethodName(File $phpcs_file, int $ptr): bool {
+  protected function isMethodName(File $phpcs_file, int $ptr): bool {
     $tokens = $phpcs_file->getTokens();
 
     // The search below is slow in a long docblock.
@@ -457,7 +457,7 @@ class DataProviderPrefixSniff implements Sniff {
    * @return bool
    *   TRUE if the names collide, FALSE otherwise.
    */
-  private function isRenamedTo(string $method_name, string $old_name, string $new_name): bool {
+  protected function isRenamedTo(string $method_name, string $old_name, string $new_name): bool {
     if (strcasecmp($method_name, $new_name) === 0) {
       return TRUE;
     }
@@ -519,7 +519,7 @@ class DataProviderPrefixSniff implements Sniff {
    * @return bool
    *   TRUE if the annotation names the method, FALSE otherwise.
    */
-  private function isProviderAnnotation(File $phpcs_file, int $ptr, string $name): bool {
+  protected function isProviderAnnotation(File $phpcs_file, int $ptr, string $name): bool {
     $tokens = $phpcs_file->getTokens();
 
     return $tokens[$ptr]['code'] === T_DOC_COMMENT_STRING && strcasecmp(trim($tokens[$ptr]['content']), $name) === 0 && $this->followsProviderTag($phpcs_file, $ptr);
@@ -557,7 +557,7 @@ class DataProviderPrefixSniff implements Sniff {
    *   the method name, and for a string that is the method name or has it
    *   after '->', '?->' or '::'.
    */
-  private function isReference(File $phpcs_file, int $ptr, string $name): bool {
+  protected function isReference(File $phpcs_file, int $ptr, string $name): bool {
     $tokens = $phpcs_file->getTokens();
 
     if (in_array($tokens[$ptr]['code'], self::STRING_TOKENS, TRUE)) {
@@ -620,7 +620,7 @@ class DataProviderPrefixSniff implements Sniff {
    *
    * @codeCoverageIgnore
    */
-  private function applyRenames(File $phpcs_file, array $renames): void {
+  protected function applyRenames(File $phpcs_file, array $renames): void {
     $phpcs_file->fixer->beginChangeset();
 
     foreach ($renames as $ptr => $content) {

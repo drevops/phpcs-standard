@@ -38,12 +38,12 @@ class DataProviderOrderSniff implements Sniff {
   /**
    * Error code for provider appearing before test.
    */
-  private const string CODE_PROVIDER_BEFORE_TEST = 'ProviderBeforeTest';
+  protected const string CODE_PROVIDER_BEFORE_TEST = 'ProviderBeforeTest';
 
   /**
    * Error code for provider appearing after test.
    */
-  private const string CODE_PROVIDER_AFTER_TEST = 'ProviderAfterTest';
+  protected const string CODE_PROVIDER_AFTER_TEST = 'ProviderAfterTest';
 
   /**
    * {@inheritdoc}
@@ -91,7 +91,7 @@ class DataProviderOrderSniff implements Sniff {
    *   An entry for each provider of each test, with the line of the test:
    *   [['test' => 'testName', 'provider' => 'providerName', 'line' => 123]].
    */
-  private function findTestsAndProviders(File $phpcs_file, int $class_start, int $class_end): array {
+  protected function findTestsAndProviders(File $phpcs_file, int $class_start, int $class_end): array {
     $tokens = $phpcs_file->getTokens();
     $tests = [];
 
@@ -131,7 +131,7 @@ class DataProviderOrderSniff implements Sniff {
    *   Map of method names to line numbers:
    *   ['methodName' => 456].
    */
-  private function findProviderMethods(File $phpcs_file, int $class_start, int $class_end): array {
+  protected function findProviderMethods(File $phpcs_file, int $class_start, int $class_end): array {
     $tokens = $phpcs_file->getTokens();
     $providers = [];
 
@@ -163,7 +163,7 @@ class DataProviderOrderSniff implements Sniff {
    * @param array<string, int> $providers
    *   Map of method names to line numbers.
    */
-  private function validateOrder(File $phpcs_file, array $tests, array $providers): void {
+  protected function validateOrder(File $phpcs_file, array $tests, array $providers): void {
     $checked_providers = [];
 
     foreach ($tests as $test_info) {
