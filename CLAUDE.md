@@ -90,6 +90,7 @@ composer normalize --dry-run
     - `DrupalNamespaceMap.php` - Maps Drupal extension namespaces to their `src` and `tests/src` directories
     - `DrupalRootResolver.php` - Resolves the Drupal root from the `drupalRoot` property or the `drupal/core` install path
     - `InheritanceResolver.php` - Finds the parameter names that ancestors declare for a method
+    - `NamedArgumentFinder.php` - Finds the named arguments in the file that refer to a parameter
     - `TestClassDetector.php` - Checks if a class is a test class by its name or its parent name
   - `Sniffs/NamingConventions/`
     - `AbstractVariableNamingSniff.php` - Base class with shared functionality
@@ -110,6 +111,7 @@ composer normalize --dry-run
     - `DrupalNamespaceMapTest.php` - Tests extension discovery and class file lookup
     - `DrupalRootResolverTest.php` - Tests root detection and the `drupalRoot` values
     - `InheritanceResolverTest.php` - Tests ancestor lookup and inherited parameter names
+    - `NamedArgumentFinderTest.php` - Tests which calls the fixer changes and which ones make a rename unsafe
     - `TestClassDetectorTest.php` - Tests the test class check
     - `DataProviderPrefixSniffTest.php` - Tests data provider prefix sniff
     - `DataProviderMatchesTestNameSniffTest.php` - Tests data provider name sniff
@@ -213,11 +215,39 @@ Enforces configurable naming convention for **function/method parameters**.
 - ❌ Promoted constructor properties
 - ❌ Reserved PHP variables and names with a leading underscore
 
-The fixer renames the parameter in the signature, in the body, in the `@param` tag (`fixDocblockParam()`) and in the doc comments directly before its uses. It leaves named arguments in calls unchanged.
+The fixer renames the parameter in the signature, in the body, in the `@param` tag (`fixDocblockParam()`) and in the doc comments directly before its uses. It also renames the named arguments that `NamedArgumentFinder` returns, in the same changeset as the variable. When the finder returns `NULL`, the sniff calls `addError()`. Named arguments in other files stay unchanged.
 
 **Error codes:**
 - `DrevOps.NamingConventions.ParameterNaming.NotSnakeCase` (when format='snakeCase')
 - `DrevOps.NamingConventions.ParameterNaming.NotCamelCase` (when format='camelCase')
+
+#### NamedArgumentFinder
+
+`find()` returns the positions of the named arguments that pass a parameter, or `NULL` when a rename could break a call:
+- `resolveCall()` resolves each call 1 time to the functions of the file that it can reach, and marks whether the call certainly reaches them. `NULL` means that the call can reach any function.
+- `isReached()` reads that result: `TRUE` (the call reaches the function), `FALSE` (it reaches another function) or `NULL` (unknown). 1 unknown call with the old name makes `find()` return `NULL`.
+- Resolves function names, `$this`, `self`, `static`, `parent`, class names, `new` and attributes against the declarations in the file. `ClassLikeParser` resolves the names, so both PHP_CodeSniffer versions give the same result.
+- These calls can reach every method with the called name:
+  - A method call on any other expression
+  - A call that depends on a class or an ancestor outside of the file
+  - A call on a class that the file declares 2 times or in a condition
+  - A call on `$this`, `self`, `static` or `parent` in a closure or an arrow function, because `Closure::bind()` can change the object and the scope
+  - A call with `::` of a method that isn't visible at that position, such as a private method in a function that a method declares
+  - A call on `parent` in a trait
+  - An attribute, when the file uses `getArguments()`
+- These calls can reach any function: a call through a variable or another expression, `call_user_func()` and the other functions and methods that forward arguments. A forwarding method counts as such unless the file declares the called method.
+- `isPassed()` checks if a call gets the function as a callable. A callable belongs to the innermost call that contains it (`TRUE`). An outer call can only get it as the result of the inner call (`FALSE`). A named argument is unknown in both cases. An unpacked array is strict only for the innermost call, so `g(...array_map(fn($orderId) => 1, $a))` keeps the auto-fix unless the file has the old name elsewhere.
+- An alias or a visibility in a trait use makes every call of that name unknown.
+- A call on `$this` or `static`, and on `self` in a trait, can reach the method of every descendant in the file, including the methods that a descendant gets from a trait. A class with an unknown parent counts as a possible descendant. When the file has `class_alias`, such a call can reach every method with the name. Child classes in other files don't count.
+- A call that unpacks an array returns `NULL` when it reaches the function or can reach it by its name. `isList()` exempts an array literal that shows only integer keys. The same applies to the array of `call_user_func_array()`.
+- `isUnknown()` finds the calls that only code outside of the file can link to the function: a call of an unknown function, and `new Name()` or `parent::__construct()` for the constructor of an unrelated class. `findInstantiatedClasses()` returns the related classes: the named class, its descendants and their ancestors in the file. There are none when the file doesn't declare the class. When such a call unpacks an array, `find()` returns `NULL` only when the file has the old name in `$words` or as another named argument. `$words` holds string text, names, properties and enum cases.
+- `$hasHiddenCalls` marks a file with `eval()`, with the name of a forwarding function in a string or an import, or with an unpacked array in a string. The old name elsewhere in such a file makes `find()` return `NULL`.
+- `isCalledInString()` finds an interpolated expression with parentheses and the old name, and one that calls the function with arguments that aren't clearly positional. `find()` then returns `NULL`. `readExpressions()` finds the end of an expression without parsing it. An expression with an unclear end, such as one with a comment, takes the rest of the string, so some harmless strings are reported too.
+- Skips `ClassLikeParser::EMPTY_TOKENS` next to every token it compares, so a comment of any kind can be inside a call. `DataProviderFinder` uses the same list.
+- `hasCompleteTokens()` checks that every bracket, named argument and string is complete. For unfinished code, `find()` returns `NULL` and reads no call. The other methods can rely on closing brackets.
+- A call that passes the new name to the function returns `NULL`.
+- A variadic parameter keeps the names of the arguments it collects. Its own rename changes no arguments, and a function that has one is also checked for the new name.
+- Indexes the file 1 time for each token stream (file, fixer loop, token count), and splits the arguments of each call 1 time.
 
 #### DataProviderFinder
 
@@ -269,7 +299,7 @@ Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 This project uses **2 complementary testing approaches**:
 
-#### 1. Unit Tests (725 tests, 811 assertions, 100% coverage)
+#### 1. Unit Tests (1193 tests, 1502 assertions, 100% coverage)
 
 Tests are organized by class hierarchy:
 
@@ -298,6 +328,9 @@ Tests are organized by class hierarchy:
 **ClassLikeParserTest.php** and **InheritanceResolverTest.php**
 - Cover namespaces, imports, name resolution, every class-like kind, same-file, reflected, Composer-located and Drupal-located ancestors, unresolved ancestors, cycles and caching
 - `InheritanceResolver` accepts a source locator closure, so tests can point class names at fixture files, and a Drupal root, so tests can point it at `tests/Fixtures/Drupal`
+
+**NamedArgumentFinderTest.php**
+- Runs the ParameterNaming fixer with `fixCode()` for calls that it can resolve, and checks that a file with an unknown call has no fixable violation
 
 **DrupalNamespaceMapTest.php** and **DrupalRootResolverTest.php**
 - `DrupalNamespaceMapTest` builds a Drupal root per data set in a `LocationsTrait` workspace, which also covers symlinked extensions, symlink cycles, unreadable directories (skipped when permissions aren't enforced) and the single lazy scan
@@ -331,6 +364,10 @@ Tests are organized by class hierarchy:
 **VariableRenameFunctionalTest.php**
 - Runs `phpcbf` and verifies that it renames every use of a variable or none of them
 
+**NamedArgumentRenameFunctionalTest.php**
+- Runs a file with PHP, fixes it with `phpcbf`, runs the fixed file and compares the 2 outputs
+- Verifies that `phpcbf` keeps a file with a call that it can't resolve
+
 **ReleaseDrafterConfigTest.php** and **RenovateConfigTest.php**
 - Verify the title escapes in `.github/release-drafter.yml` and the update types that `renovate.json` leaves for a maintainer
 
@@ -356,7 +393,7 @@ Tests include:
 - `runPhpcbf()` fixes a copy that keeps the `.php` extension, because PHPCS 3 skips files without a known extension
 
 **Coverage:**
-- Line coverage: 100% (817/817 lines covered)
+- Line coverage: 100% (1331/1331 lines covered)
 - Reports: `.logs/.coverage-html/index.html` and `.logs/cobertura.xml`
 
 ### Code Quality Tools

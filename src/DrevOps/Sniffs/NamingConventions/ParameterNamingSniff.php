@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sniffs\NamingConventions;
 
+use DrevOps\Helpers\NamedArgumentFinder;
 use PHP_CodeSniffer\Files\File;
 
 /**
@@ -26,6 +27,11 @@ final class ParameterNamingSniff extends AbstractVariableNamingSniff {
    * Error code for non-camelCase parameters.
    */
   public const string CODE_PARAMETER_NOT_CAMEL_CASE = 'NotCamelCase';
+
+  /**
+   * Finds the named arguments to rename with a parameter.
+   */
+  protected ?NamedArgumentFinder $namedArgumentFinder = NULL;
 
   /**
    * {@inheritdoc}
@@ -64,9 +70,10 @@ final class ParameterNamingSniff extends AbstractVariableNamingSniff {
         self::CODE_PARAMETER_NOT_CAMEL_CASE;
 
       $renames = $this->getRenames($phpcsFile, $stackPtr, $var_name, $suggestion);
+      $argument_ptrs = $renames === NULL ? NULL : $this->findNamedArguments($phpcsFile, $stackPtr, $var_name, $suggestion);
 
       // A partial or colliding rename changes what the checked code does.
-      if ($renames === NULL) {
+      if ($renames === NULL || $argument_ptrs === NULL) {
         $phpcsFile->addError($error, $stackPtr, $error_code, $data);
 
         return;
@@ -81,7 +88,7 @@ final class ParameterNamingSniff extends AbstractVariableNamingSniff {
 
       // @codeCoverageIgnoreStart
       if ($fix === TRUE) {
-        $this->applyRenames($phpcsFile, $renames);
+        $this->applyRenames($phpcsFile, $renames + array_fill_keys($argument_ptrs, $suggestion));
 
         $this->fixDocblockParam($phpcsFile, $stackPtr, $var_name, $suggestion);
 
@@ -91,6 +98,29 @@ final class ParameterNamingSniff extends AbstractVariableNamingSniff {
       }
       // @codeCoverageIgnoreEnd
     }
+  }
+
+  /**
+   * Find the named arguments that a rename of a parameter must change.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $stack_ptr
+   *   The position of the parameter variable token.
+   * @param string $old_name
+   *   The old parameter name (without $).
+   * @param string $new_name
+   *   The new parameter name (without $).
+   *
+   * @return list<int>|null
+   *   Positions of the argument names, or NULL when the rename could break a
+   *   call.
+   */
+  protected function findNamedArguments(File $phpcs_file, int $stack_ptr, string $old_name, string $new_name): ?array {
+    $this->namedArgumentFinder ??= new NamedArgumentFinder();
+    $function_ptr = $this->findParameterListOwner($phpcs_file, $stack_ptr);
+
+    return $function_ptr === FALSE ? [] : $this->namedArgumentFinder->find($phpcs_file, $function_ptr, $old_name, $new_name);
   }
 
   /**

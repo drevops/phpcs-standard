@@ -31,7 +31,7 @@ This project is a PHP_CodeSniffer standard that Composer installs as a developme
 
 ## Surfaces
 ### S1 Ancestor resolution
-- paths: `src/DrevOps/Helpers/**`, except `src/DrevOps/Helpers/DataProviderFinder.php` and `src/DrevOps/Helpers/TestClassDetector.php`
+- paths: `src/DrevOps/Helpers/**`, except `src/DrevOps/Helpers/DataProviderFinder.php`, `src/DrevOps/Helpers/NamedArgumentFinder.php` and `src/DrevOps/Helpers/TestClassDetector.php`
 - reached by: P1, P4
 - input: class names and the `extends`, `implements` and `use` clauses of checked files, `*.info.yml` filenames and the `drupalRoot` property
 - invariants:
@@ -42,13 +42,14 @@ This project is a PHP_CodeSniffer standard that Composer installs as a developme
 - sinks: `file_get_contents()`, `scandir()`
 
 ### S2 Sniffs and fixers
-- paths: `src/DrevOps/Sniffs/**`, `src/DrevOps/Helpers/DataProviderFinder.php`, `src/DrevOps/Helpers/TestClassDetector.php`, `src/DrevOps/ruleset.xml`
+- paths: `src/DrevOps/Sniffs/**`, `src/DrevOps/Helpers/DataProviderFinder.php`, `src/DrevOps/Helpers/NamedArgumentFinder.php`, `src/DrevOps/Helpers/TestClassDetector.php`, `src/DrevOps/ruleset.xml`
 - reached by: P1, P4
-- input: the tokens and comments of checked files, and the sniff properties
+- input: the tokens, comments and class hierarchy of checked files, and the sniff properties
 - invariants:
-  - I5 A name from checked code is escaped before it becomes part of a regular expression. Enforced: `src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php` `renameInToken`, `isAmbiguousInterpolation`, `fixCommentVariable`, `src/DrevOps/Sniffs/NamingConventions/ParameterNamingSniff.php` `fixDocblockParam`.
+  - I5 A name from checked code is escaped before it becomes part of a regular expression. Enforced: `src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php` `renameInToken`, `isAmbiguousInterpolation`, `fixCommentVariable`, `src/DrevOps/Sniffs/NamingConventions/ParameterNamingSniff.php` `fixDocblockParam`, `src/DrevOps/Helpers/NamedArgumentFinder.php` `isCalledInString`.
   - I6 An unknown `format` value throws an exception. Enforced: `src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php` `isValidFormat`, `toFormat`.
   - I12 A provider name from an annotation or an attribute has its control characters, `#` and square brackets replaced before it reaches a report, unless it equals the name of a method in the class. Enforced: `src/DrevOps/Sniffs/TestingPractices/DataProviderMatchesTestNameSniff.php` `toPrintable`, `src/DrevOps/Sniffs/TestingPractices/DataProviderOrderSniff.php` `validateOrder`.
+  - I13 A walk over the ancestors or the descendants of a class visits each class-like at most 1 time, and its result is kept for the file. The cost grows at most with the square of the number of class-likes in the checked file for each method name. The arguments of a call are split 1 time, and the callables in them are read 1 time, so the cost of a call doesn't depend on the number of arrays that it unpacks. Enforced: `src/DrevOps/Helpers/NamedArgumentFinder.php` `findProvidedMethods`, `findReachedMethods`, `findRelatives`, `loadUnpackingCall`, `isPassed`, `isUnknown`.
 - sinks: `replaceToken()` of the PHP_CodeSniffer fixer
 
 ### S3 CI and release workflows

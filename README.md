@@ -97,15 +97,24 @@ To use only some of the sniffs, list the ones you want:
 
 ### Auto-fix variable names
 
-`phpcbf` renames a variable or a parameter together with its uses in the same scope, including uses in double-quoted strings and heredocs. The scope includes the closures that import the variable and the arrow functions that capture it.
+`phpcbf` renames a variable or a parameter together with its uses in the same scope, including uses in double-quoted strings and heredocs. The scope includes the closures that import the variable and the arrow functions that capture it. For a parameter, `phpcbf` also renames the named arguments of calls in the same file. When `$orderId` becomes `$order_id`, `processOrder(orderId: 1)` becomes `processOrder(order_id: 1)`.
 
 A violation is reported without an auto-fix in these cases:
 
 - The new name is reserved, already used by another variable in the scope or also the new name of another variable in the scope.
 - The scope can reach the variable by name with `global`, `compact()`, `extract()`, `get_defined_vars()` or a variable variable such as `$$name`.
 - An expression inside a string could refer to a static property or to literal text.
+- A call in the file passes the parameter by name, and the sniff can't tell which function it reaches. Examples are `$order->process(orderId: 1)` and a closure called through a variable.
+- A call in the file could unpack an array into the function, and the array isn't a literal list. Examples are `processOrder(...$values)`, and `$this->log->write(...$values)` in a class with its own `write()`.
+- A call in the file unpacks an array into an unknown function, such as `$callback(...$values)`, or into a constructor outside of the file, such as `new ArrayObject(...$values)`, and the old name appears elsewhere in the file, for example as a property or in a string.
+- A string in the file has an expression that calls the function with more than plain arguments, or that has a call and the old name, such as `"{$this->process(orderId: 1)}"`.
+- The old name appears elsewhere in the file, and the file uses `eval()`, or passes an array to `call_user_func_array()` or a reflection method such as `invokeArgs()`, directly or through its name in a string.
+- A call in the file already passes the new name to the function.
+- The code is unfinished: a bracket or a string has no end.
 
-`phpcbf` leaves named arguments unchanged. After it renames `$orderId` to `$order_id`, change calls such as `processOrder(orderId: 1)` yourself.
+`phpcbf` leaves named arguments in other files unchanged. After it renames `$orderId` to `$order_id`, change calls such as `processOrder(orderId: 1)` in those files yourself. It also doesn't see child classes in other files. If such a class overrides `process()` with another parameter name, check calls such as `$this->process(orderId: 1)` too.
+
+PHPUnit passes a data set with string keys as named arguments. After the rename, also change the keys in data providers and attributes, such as `['orderId' => 1]` and `#[TestWith(['orderId' => 1])]`. `phpcbf` leaves them unchanged in every file, including the file of the test.
 
 `phpcbf` also renames the variable in some comments:
 
