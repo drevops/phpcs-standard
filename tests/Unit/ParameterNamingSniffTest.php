@@ -203,7 +203,7 @@ class ParameterNamingSniffTest extends UnitTestCase {
    * @param bool $should_find_docblock
    *   Whether a docblock should be found.
    */
-  #[DataProvider('providerFindFunctionDocblock')]
+  #[DataProvider('dataProviderFindFunctionDocblock')]
   public function testFindFunctionDocblock(string $code, bool $should_find_docblock): void {
     $file = $this->processCode($code);
     $sniff = new ParameterNamingSniff();
@@ -231,7 +231,7 @@ class ParameterNamingSniffTest extends UnitTestCase {
    * @return array<string, array<mixed>>
    *   Test cases.
    */
-  public static function providerFindFunctionDocblock(): array {
+  public static function dataProviderFindFunctionDocblock(): array {
     return [
       'function_with_docblock' => [
         '<?php
