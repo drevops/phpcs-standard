@@ -40,6 +40,13 @@ class DataProviderPrefixSniff implements Sniff {
   private array $dataProviders = [];
 
   /**
+   * The names in the cache of data providers, as keys.
+   *
+   * @var array<string, bool>
+   */
+  protected array $providerNames = [];
+
+  /**
    * The token stream that the cached data providers belong to.
    *
    * @var array{\PHP_CodeSniffer\Files\File, int, int}|null
@@ -67,6 +74,7 @@ class DataProviderPrefixSniff implements Sniff {
     if ($this->source !== $source) {
       $this->source = $source;
       $this->dataProviders = $this->findDataProviders($phpcsFile);
+      $this->providerNames = array_fill_keys($this->dataProviders, TRUE);
     }
 
     $function_name_ptr = $phpcsFile->findNext(T_STRING, $stackPtr + 1, $stackPtr + 3);
@@ -79,7 +87,7 @@ class DataProviderPrefixSniff implements Sniff {
     // @codeCoverageIgnoreEnd
     $function_name = $phpcsFile->getTokens()[$function_name_ptr]['content'];
 
-    if (!in_array($function_name, $this->dataProviders, TRUE)) {
+    if (!isset($this->providerNames[$function_name])) {
       return;
     }
 
@@ -309,7 +317,7 @@ class DataProviderPrefixSniff implements Sniff {
       return TRUE;
     }
 
-    return $method_name !== $old_name && in_array($method_name, $this->dataProviders, TRUE) && !$this->hasCorrectPrefix($method_name) && strcasecmp($this->suggestName($method_name), $new_name) === 0;
+    return $method_name !== $old_name && isset($this->providerNames[$method_name]) && !$this->hasCorrectPrefix($method_name) && strcasecmp($this->suggestName($method_name), $new_name) === 0;
   }
 
   /**
