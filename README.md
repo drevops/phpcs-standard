@@ -104,11 +104,13 @@ A violation is reported without an auto-fix in these cases:
 - The new name is reserved, already used by another variable in the scope or also the new name of another variable in the scope.
 - The scope can reach the variable by name with `global`, `compact()`, `extract()`, `get_defined_vars()` or a variable variable such as `$$name`.
 - An expression inside a string could refer to a static property or to literal text.
-- A call in the file passes the parameter by name, and the sniff can't tell which function it reaches. Examples are `$order->process(orderId: 1)`, a closure called through a variable, `$this->process(orderId: 1)` inside a closure, `call_user_func()` and a method that a child class in the file overrides.
-- A call in the file could pass the old name through an unpacked array, such as `processOrder(...['orderId' => 1])`.
-- A call in the file already passes the new name, and the rename would make it fail or change its result.
+- A call in the file passes the parameter by name, and the sniff can't tell which function it reaches. Examples are `$order->process(orderId: 1)`, a closure called through a variable, `$this->process(orderId: 1)` inside a closure, `call_user_func()` and a method that a child class in the file overrides, itself or through a trait.
+- A call in the file unpacks an array into the function, and the array isn't a literal list. `processOrder(...[1, 2])` is safe, but `processOrder(...$values)` could pass the old name.
+- A call in the file unpacks an array into an unknown function, such as `$callback(...$values)`, and the old name appears elsewhere in the file, for example as a property or in a string.
+- A string in the file has an expression that calls the function with more than plain arguments, or that has a call and the old name, such as `"{$this->process(orderId: 1)}"`.
+- A call in the file already passes the new name to the function.
 
-`phpcbf` leaves named arguments in other files unchanged. After it renames `$orderId` to `$order_id`, change calls such as `processOrder(orderId: 1)` in those files yourself.
+`phpcbf` leaves named arguments in other files unchanged. After it renames `$orderId` to `$order_id`, change calls such as `processOrder(orderId: 1)` in those files yourself. It also doesn't see child classes in other files. If such a class overrides `process()` with another parameter name, check calls such as `$this->process(orderId: 1)` too.
 
 `phpcbf` also renames the variable in some comments:
 

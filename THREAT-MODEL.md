@@ -46,10 +46,10 @@ This project is a PHP_CodeSniffer standard that Composer installs as a developme
 - reached by: P1, P4
 - input: the tokens, comments and class hierarchy of checked files, and the sniff properties
 - invariants:
-  - I5 A name from checked code is escaped before it becomes part of a regular expression. Enforced: `src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php` `renameInToken`, `isAmbiguousInterpolation`, `fixCommentVariable`, `src/DrevOps/Sniffs/NamingConventions/ParameterNamingSniff.php` `fixDocblockParam`, `src/DrevOps/Helpers/NamedArgumentFinder.php` `hasInterpolatedArgument`, `isPassed`.
+  - I5 A name from checked code is escaped before it becomes part of a regular expression. Enforced: `src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php` `renameInToken`, `isAmbiguousInterpolation`, `fixCommentVariable`, `src/DrevOps/Sniffs/NamingConventions/ParameterNamingSniff.php` `fixDocblockParam`, `src/DrevOps/Helpers/NamedArgumentFinder.php` `isCalledInString`.
   - I6 An unknown `format` value throws an exception. Enforced: `src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php` `isValidFormat`, `toFormat`.
   - I12 A provider name from an annotation or an attribute has its control characters, `#` and square brackets replaced before it reaches a report, unless it equals the name of a method in the class. Enforced: `src/DrevOps/Sniffs/TestingPractices/DataProviderMatchesTestNameSniff.php` `toPrintable`, `src/DrevOps/Sniffs/TestingPractices/DataProviderOrderSniff.php` `validateOrder`.
-  - I13 The walk over the ancestors of a class visits each class-like at most 1 time for each method lookup, so the size of the checked file bounds its cost. Enforced: `src/DrevOps/Helpers/NamedArgumentFinder.php` `findDeclaringClasses`, `isDescendant`.
+  - I13 A walk over the ancestors or the descendants of a class visits each class-like at most 1 time, and its result is kept for the file. The cost grows at most with the square of the number of class-likes in the checked file for each method name. Enforced: `src/DrevOps/Helpers/NamedArgumentFinder.php` `findProvidedMethods`, `findReachedMethods`, `findRelatives`.
 - sinks: `replaceToken()` of the PHP_CodeSniffer fixer
 
 ### S3 CI and release workflows
