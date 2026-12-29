@@ -1100,6 +1100,11 @@ final class NamedArgumentFinder {
       return $functions;
     }
 
+    // A descendant can name the class-like by an alias.
+    if (isset($this->words['class_alias'])) {
+      return NULL;
+    }
+
     // A private method wins over the method of a child class for '$this'.
     $function_ptr = $this->methods[$method][$class_ptr] ?? NULL;
 

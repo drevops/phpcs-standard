@@ -265,6 +265,7 @@ class NamedArgumentFinderTest extends UnitTestCase {
       'method that a trait of a child class overrides' => ['class A { function f($orderId) { $this->f(orderId: 1); } } trait T { function f($id) {} } class B extends A { use T; }'],
       'method of a trait that insteadof replaces' => ['trait T { function f($orderId) { self::f(orderId: 1); } } trait U { function f($id) {} } class A { use T, U { U::f insteadof T; } }'],
       'method that a class with an unknown parent declares' => ['class A { function f($orderId) { $this->f(orderId: 1); } } class C extends M {} class B extends C { function f($id) {} }'],
+      'method of a trait that a user of its alias overrides' => ['trait T { function f($orderId) { $this->f(orderId: 1); } } class_alias("T", "U"); class A { use U; function f($id) {} }'],
       'private method called in a nested function' => ['class A { private static function f($orderId) {} function g() { function h() { A::f(orderId: 1); } } }'],
       'forwarding method of an unknown parent class' => ['class A extends R { function g() { $this->invoke(orderId: 1); } } function f($orderId) {}'],
       'forwarding method called on parent' => ['class A extends R { function g() { parent::newInstance(orderId: 1); } } function f($orderId) {}'],

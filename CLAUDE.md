@@ -237,7 +237,7 @@ The fixer renames the parameter in the signature, in the body, in the `@param` t
   - An attribute, when the file uses `getArguments()`
 - These calls can reach any function: a call through a variable or another expression, `call_user_func()` and the other functions and methods that forward arguments. A forwarding method counts as such unless the file declares the called method.
 - A call that gets the function as a callable is unknown. An alias or a visibility in a trait use makes every call of that name unknown.
-- A call on `$this` or `static`, and on `self` in a trait, can reach the method of every descendant in the file, including the methods that a descendant gets from a trait. A class with an unknown parent counts as a possible descendant. Child classes in other files don't count.
+- A call on `$this` or `static`, and on `self` in a trait, can reach the method of every descendant in the file, including the methods that a descendant gets from a trait. A class with an unknown parent counts as a possible descendant. When the file has `class_alias`, such a call can reach every method with the name. Child classes in other files don't count.
 - A call that unpacks an array returns `NULL` when it reaches the function or can reach it by its name. `isList()` exempts an array literal that shows only integer keys. The same applies to the array of `call_user_func_array()`.
 - A call that unpacks an array into an unknown function returns `NULL` only when the file has the old name in `$words`: string text, names, properties and enum cases.
 - `isCalledInString()` returns `NULL` for a string with a call and the old name, and for a call of the function that isn't clearly positional. It reads the text and doesn't parse it, so it also reports some harmless strings.
@@ -295,7 +295,7 @@ Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 This project uses **2 complementary testing approaches**:
 
-#### 1. Unit Tests (926 tests, 1121 assertions, 100% coverage)
+#### 1. Unit Tests (927 tests, 1123 assertions, 100% coverage)
 
 Tests are organized by class hierarchy:
 
@@ -389,7 +389,7 @@ Tests include:
 - `runPhpcbf()` fixes a copy that keeps the `.php` extension, because PHPCS 3 skips files without a known extension
 
 **Coverage:**
-- Line coverage: 100% (1233/1233 lines covered)
+- Line coverage: 100% (1235/1235 lines covered)
 - Reports: `.logs/.coverage-html/index.html` and `.logs/cobertura.xml`
 
 ### Code Quality Tools
