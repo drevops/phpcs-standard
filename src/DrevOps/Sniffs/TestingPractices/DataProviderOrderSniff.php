@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sniffs\TestingPractices;
 
 use DrevOps\Helpers\DataProviderFinder;
+use DrevOps\Helpers\TestClassDetector;
 use PHP_CodeSniffer\Files\File;
 use PHP_CodeSniffer\Sniffs\Sniff;
 
@@ -77,43 +78,18 @@ class DataProviderOrderSniff implements Sniff {
   }
 
   /**
-   * Determines if the current class is a test class.
+   * Checks whether the class at the current token is a test class.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
    * @param int $stack_ptr
-   *   The position of the class token.
+   *   The position of the current token.
    *
    * @return bool
    *   TRUE if the class is a test class, FALSE otherwise.
    */
   private function isTestClass(File $phpcs_file, int $stack_ptr): bool {
-    $tokens = $phpcs_file->getTokens();
-
-    $class_name_ptr = $phpcs_file->findNext(T_STRING, $stack_ptr + 1, $stack_ptr + 3);
-    // @codeCoverageIgnoreStart
-    if ($class_name_ptr === FALSE) {
-      return FALSE;
-    }
-    // @codeCoverageIgnoreEnd
-    $class_name = $tokens[$class_name_ptr]['content'];
-
-    if (preg_match('/Test(Case)?$/', $class_name) === 1) {
-      return TRUE;
-    }
-
-    $extends_ptr = $phpcs_file->findNext(T_EXTENDS, $stack_ptr + 1, $tokens[$stack_ptr]['scope_opener']);
-    if ($extends_ptr !== FALSE) {
-      $parent_class_ptr = $phpcs_file->findNext(T_STRING, $extends_ptr + 1, $tokens[$stack_ptr]['scope_opener']);
-      if ($parent_class_ptr !== FALSE) {
-        $parent_class = $tokens[$parent_class_ptr]['content'];
-        if (preg_match('/TestCase$/', $parent_class) === 1) {
-          return TRUE;
-        }
-      }
-    }
-
-    return FALSE;
+    return TestClassDetector::isTestClass($phpcs_file, $stack_ptr);
   }
 
   /**
