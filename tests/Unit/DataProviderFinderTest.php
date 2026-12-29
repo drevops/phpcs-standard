@@ -88,6 +88,53 @@ class DataProviderFinderTest extends UnitTestCase {
   }
 
   /**
+   * Tests that an attribute with an unknown name is found.
+   *
+   * @param string $attribute
+   *   The code before the method.
+   * @param bool $expected
+   *   Whether the name of a provider is unknown.
+   */
+  #[DataProvider('dataProviderHasUnknownName')]
+  public function testHasUnknownName(string $attribute, bool $expected): void {
+    $file = $this->processCode("<?php\nclass MyTest {\n" . $attribute . "\npublic function testTarget() {}\n}\n");
+
+    $this->assertSame($expected, (new DataProviderFinder())->hasUnknownName($file, $this->findFunctionToken($file)));
+  }
+
+  public static function dataProviderHasUnknownName(): array {
+    return [
+      'no attribute' => ['', FALSE],
+      'annotation' => ['/** @dataProvider own */', FALSE],
+      'string' => ["#[DataProvider('own')]", FALSE],
+      'named argument' => ["#[DataProvider(methodName: 'own')]", FALSE],
+      'constant' => ['#[DataProvider(self::NAME)]', TRUE],
+      'constant after a string' => ["#[DataProvider('own'), DataProvider(self::NAME)]", TRUE],
+      'named constant' => ['#[DataProvider(methodName: self::NAME)]', TRUE],
+      'expression' => ["#[DataProvider('own' . 'name')]", TRUE],
+      'heredoc' => ["#[DataProvider(<<<A\nown\nA)]", TRUE],
+      'escape sequence' => ['#[DataProvider("\x6fwn")]', TRUE],
+      'no arguments' => ['#[DataProvider()]', TRUE],
+      'attribute of another package' => ['#[\Acme\DataProvider(self::NAME)]', FALSE],
+      'another attribute' => ['#[Group(self::NAME)]', FALSE],
+      'external' => ["#[DataProviderExternal(External::class, 'own')]", FALSE],
+      'external in fully qualified form' => ["#[\PHPUnit\Framework\Attributes\DataProviderExternal(External::class, self::NAME)]", TRUE],
+      'external of another package' => ['#[\Acme\DataProviderExternal(External::class, self::NAME)]', FALSE],
+      'external with a third argument' => ["#[DataProviderExternal(External::class, 'own', FALSE)]", FALSE],
+      'external with a named method' => ["#[DataProviderExternal(External::class, methodName: 'own')]", FALSE],
+      'external with named arguments' => ["#[DataProviderExternal(methodName: 'own', className: External::class)]", FALSE],
+      'external with a comment and a trailing comma' => ["#[DataProviderExternal(\n  // Comment, text.\n  External::class,\n  'own',\n)]", FALSE],
+      'external with a constant' => ['#[DataProviderExternal(External::class, self::NAME)]', TRUE],
+      'external with an expression' => ["#[DataProviderExternal(External::class, 'own' . 'name')]", TRUE],
+      'external with an escape sequence' => ['#[DataProviderExternal(External::class, "\x6fwn")]', TRUE],
+      'external with a backslash in the class name' => ["#[DataProviderExternal('Acme\\External', 'own')]", FALSE],
+      'external with a named constant' => ['#[DataProviderExternal(methodName: self::NAME, className: External::class)]', TRUE],
+      'external without a method' => ['#[DataProviderExternal(External::class)]', TRUE],
+      'external without arguments' => ['#[DataProviderExternal()]', TRUE],
+    ];
+  }
+
+  /**
    * Tests that names are keyed by the token that holds them.
    */
   public function testFindKeys(): void {

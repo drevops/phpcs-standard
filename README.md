@@ -315,7 +315,7 @@ function process($legacyParam) {}
 
 ## `DataProviderPrefix`
 
-Checks that PHPUnit data provider methods start with a prefix, `dataProvider` by default. It checks the methods named in a `@dataProvider` annotation in the same file.
+Checks that PHPUnit data provider methods start with a prefix, `dataProvider` by default. It checks each method that has its name in a `@dataProvider` annotation or a `#[DataProvider]` attribute in the same file.
 
 ```php
 class MyTest extends TestCase {
@@ -328,9 +328,7 @@ class MyTest extends TestCase {
         return [];
     }
 
-    /**
-     * @dataProvider providerUserLogout
-     */
+    #[DataProvider('providerUserLogout')]
     public function testUserLogout($data) {}
 
     public function providerUserLogout() {     // ✗ Error: InvalidPrefix
@@ -339,9 +337,10 @@ class MyTest extends TestCase {
 }
 ```
 
+The sniff supports the same provider formats as [`DataProviderMatchesTestName`](#dataprovidermatchestestname).
+
 Excludes:
-- Providers named only in a `#[DataProvider]` attribute
-- External providers (`ClassName::methodName`)
+- External providers (`ClassName::methodName` and `#[DataProviderExternal]`)
 - Non-test classes (see [Test classes](#test-classes))
 
 ### Configuration
@@ -377,9 +376,14 @@ A violation is reported without an auto-fix in these cases:
 
 - Another method in the class has the new name or would get it.
 - Another class in the file uses the provider's name and doesn't declare a method with that name.
-- The class refers to the provider in any other way, such as a callable array.
+- A related class, interface or trait in the file has a method with the old or the new name, or a method that would get the new name. A class is related to its parents, interfaces, traits and child classes. It's also related to the other interfaces and traits of its child classes.
+- A trait `use` block in the file has the old or the new name, as in `use Users { load as providerCustom; }`.
+- The file refers to the provider in any other way. Examples are a callable array, `MyTest::providerCustom()`, `@dataProvider MyTest::providerCustom` and `#[DataProviderExternal]`.
+- A string in the file holds only the provider's name, even as an array key, or has the name after `->`, `?->` or `::`, as in `"{$this->providerCustom()}"`.
+- A `#[DataProvider]` or `#[DataProviderExternal]` attribute in the file has a method name that isn't a single string, such as a constant.
+- The file imports 1 of these attributes with an alias, as in `use PHPUnit\Framework\Attributes\DataProvider as Provider;`.
 
-`phpcbf` leaves references in other files unchanged. When a test class in another file uses the provider, update that class yourself.
+`phpcbf` leaves references in other files unchanged. When a class in another file uses, overrides or declares the provider, update that class yourself.
 
 ## `DataProviderMatchesTestName`
 

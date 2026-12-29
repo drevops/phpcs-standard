@@ -74,7 +74,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @param string $expected
    *   Expected output.
    */
-  #[DataProvider('providerToSnakeCase')]
+  #[DataProvider('dataProviderToSnakeCase')]
   public function testToSnakeCase(string $input, string $expected): void {
     $sniff = new LocalVariableNamingSniff();
     $reflection = new \ReflectionClass($sniff);
@@ -90,7 +90,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @return array<string, array<string>>
    *   Test cases.
    */
-  public static function providerToSnakeCase(): array {
+  public static function dataProviderToSnakeCase(): array {
     return [
       'camelCase' => ['testVariable', 'test_variable'],
       'PascalCase' => ['TestVariable', 'test_variable'],
@@ -110,7 +110,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @param bool $expected
    *   Expected result.
    */
-  #[DataProvider('providerReservedVariables')]
+  #[DataProvider('dataProviderReservedVariables')]
   public function testReservedVariables(string $name, bool $expected): void {
     $sniff = new LocalVariableNamingSniff();
     $reflection = new \ReflectionClass($sniff);
@@ -126,7 +126,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @return array<string, array<string|bool>>
    *   Test cases.
    */
-  public static function providerReservedVariables(): array {
+  public static function dataProviderReservedVariables(): array {
     return [
       'this' => ['this', TRUE],
       'GLOBALS' => ['GLOBALS', TRUE],
@@ -509,7 +509,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @param bool $expected
    *   Expected result.
    */
-  #[DataProvider('providerIsProperty')]
+  #[DataProvider('dataProviderIsProperty')]
   public function testIsProperty(string $code, string $variable_name, bool $expected): void {
     $file = $this->processCode($code);
     $variable_ptr = $this->findVariableToken($file, $variable_name);
@@ -526,7 +526,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @return array<string, array<mixed>>
    *   Test cases.
    */
-  public static function providerIsProperty(): array {
+  public static function dataProviderIsProperty(): array {
     return [
       'public_property' => [
         '<?php class Test { public $property; }',
@@ -596,7 +596,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @param bool $expected
    *   Expected result.
    */
-  #[DataProvider('providerIsPromotedProperty')]
+  #[DataProvider('dataProviderIsPromotedProperty')]
   public function testIsPromotedProperty(string $code, string $variable_name, bool $expected): void {
     $file = $this->processCode($code);
     $variable_ptr = $this->findVariableToken($file, $variable_name);
@@ -613,7 +613,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @return array<string, array<mixed>>
    *   Test cases.
    */
-  public static function providerIsPromotedProperty(): array {
+  public static function dataProviderIsPromotedProperty(): array {
     return [
       'promoted_public_property' => [
         '<?php class Test { public function __construct(public $property) {} }',
@@ -921,7 +921,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @param bool $expected
    *   Expected result.
    */
-  #[DataProvider('providerIsStaticPropertyAccess')]
+  #[DataProvider('dataProviderIsStaticPropertyAccess')]
   public function testIsStaticPropertyAccess(string $code, string $variable_name, bool $expected): void {
     $file = $this->processCode($code);
     $variable_ptr = $this->findVariableToken($file, $variable_name);
@@ -938,7 +938,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @return array<string, array<mixed>>
    *   Test cases.
    */
-  public static function providerIsStaticPropertyAccess(): array {
+  public static function dataProviderIsStaticPropertyAccess(): array {
     return [
       'self_static_property' => [
         '<?php class Test { public function test() { self::$property = 1; } }',
@@ -1026,7 +1026,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @param string $expected
    *   Expected output.
    */
-  #[DataProvider('providerToCamelCase')]
+  #[DataProvider('dataProviderToCamelCase')]
   public function testToCamelCase(string $input, string $expected): void {
     $sniff = new LocalVariableNamingSniff();
     $reflection = new \ReflectionClass($sniff);
@@ -1042,7 +1042,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @return array<string, array<string>>
    *   Test cases.
    */
-  public static function providerToCamelCase(): array {
+  public static function dataProviderToCamelCase(): array {
     return [
       'snake_case' => ['test_variable', 'testVariable'],
       'PascalCase' => ['TestVariable', 'testvariable'],
@@ -1064,7 +1064,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @param bool $expected
    *   Expected result.
    */
-  #[DataProvider('providerIsValidFormat')]
+  #[DataProvider('dataProviderIsValidFormat')]
   public function testIsValidFormat(string $format, string $name, bool $expected): void {
     $sniff = new LocalVariableNamingSniff();
     $sniff->format = $format;
@@ -1081,7 +1081,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @return array<string, array<string|bool>>
    *   Test cases.
    */
-  public static function providerIsValidFormat(): array {
+  public static function dataProviderIsValidFormat(): array {
     return [
       'snakeCase_valid_snake' => ['snakeCase', 'test_variable', TRUE],
       'snakeCase_invalid_camel' => ['snakeCase', 'testVariable', FALSE],
@@ -1102,7 +1102,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @param string $expected
    *   Expected output.
    */
-  #[DataProvider('providerToFormat')]
+  #[DataProvider('dataProviderToFormat')]
   public function testToFormat(string $format, string $input, string $expected): void {
     $sniff = new LocalVariableNamingSniff();
     $sniff->format = $format;
@@ -1119,7 +1119,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @return array<string, array<string>>
    *   Test cases.
    */
-  public static function providerToFormat(): array {
+  public static function dataProviderToFormat(): array {
     return [
       'snakeCase_from_camel' => ['snakeCase', 'testVariable', 'test_variable'],
       'snakeCase_from_snake' => ['snakeCase', 'test_variable', 'test_variable'],
@@ -1164,7 +1164,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @param bool $expected
    *   Expected result.
    */
-  #[DataProvider('providerHasLeadingUnderscore')]
+  #[DataProvider('dataProviderHasLeadingUnderscore')]
   public function testHasLeadingUnderscore(string $name, bool $expected): void {
     $sniff = new LocalVariableNamingSniff();
     $reflection = new \ReflectionClass($sniff);
@@ -1180,7 +1180,7 @@ class AbstractVariableNamingSniffTest extends UnitTestCase {
    * @return array<string, array<string|bool>>
    *   Test cases.
    */
-  public static function providerHasLeadingUnderscore(): array {
+  public static function dataProviderHasLeadingUnderscore(): array {
     return [
       'leading_underscore_snake' => ['_static_value', TRUE],
       'leading_underscore_camel' => ['_staticValue', TRUE],

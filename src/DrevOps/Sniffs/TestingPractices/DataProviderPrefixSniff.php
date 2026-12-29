@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DrevOps\Sniffs\TestingPractices;
 
 use DrevOps\Helpers\ClassLikeParser;
+use DrevOps\Helpers\DataProviderFinder;
 use DrevOps\Helpers\TestClassDetector;
 use PHP_CodeSniffer\Files\File;
 use PHP_CodeSniffer\Sniffs\Sniff;
@@ -32,21 +33,55 @@ class DataProviderPrefixSniff implements Sniff {
   private const string CODE_INVALID_PREFIX = 'InvalidPrefix';
 
   /**
-   * Cache of data providers found in the current file.
+   * Tokens that hold the text of a string.
+   */
+  protected const array STRING_TOKENS = [T_CONSTANT_ENCAPSED_STRING, T_DOUBLE_QUOTED_STRING, T_HEREDOC, T_NOWDOC];
+
+  /**
+   * Cache of data provider names found in the current token stream.
    *
-   * @var array<string, bool>
+   * @var array<int, string>
    */
   private array $dataProviders = [];
 
   /**
-   * Whether the data providers have been cached for the current file.
+   * The names in the cache of data providers, as keys.
+   *
+   * @var array<string, bool>
    */
-  private bool $dataProvidersCached = FALSE;
+  protected array $providerNames = [];
 
   /**
-   * The file currently being processed.
+   * The token stream that the cached data providers belong to.
+   *
+   * @var array{\PHP_CodeSniffer\Files\File, int, int}|null
    */
-  private ?File $currentFile = NULL;
+  protected ?array $source = NULL;
+
+  /**
+   * Names of the class-likes in the current token stream.
+   *
+   * Lowercase names keyed by the position of the declaring token, or NULL when
+   * the class-likes have not been read. An anonymous class has its position as
+   * its name.
+   *
+   * @var array<int, string>|null
+   */
+  protected ?array $classNames = NULL;
+
+  /**
+   * Lowercase names of the direct ancestors, keyed by class name.
+   *
+   * @var array<string, list<string>>
+   */
+  protected array $parentNames = [];
+
+  /**
+   * Lowercase names of the direct descendants, keyed by class name.
+   *
+   * @var array<string, list<string>>
+   */
+  protected array $childNames = [];
 
   /**
    * {@inheritdoc}
@@ -59,19 +94,18 @@ class DataProviderPrefixSniff implements Sniff {
    * {@inheritdoc}
    */
   public function process(File $phpcsFile, $stackPtr): void {
-    if ($this->currentFile !== $phpcsFile) {
-      $this->currentFile = $phpcsFile;
-      $this->dataProvidersCached = FALSE;
-      $this->dataProviders = [];
-    }
-
     if (!(new TestClassDetector())->isTestClass($phpcsFile, $stackPtr)) {
       return;
     }
 
-    if (!$this->dataProvidersCached) {
+    // The fixer re-tokenizes the same File object on every pass.
+    $source = [$phpcsFile, $phpcsFile->fixer->loops, $phpcsFile->numTokens];
+
+    if ($this->source !== $source) {
+      $this->source = $source;
       $this->dataProviders = $this->findDataProviders($phpcsFile);
-      $this->dataProvidersCached = TRUE;
+      $this->providerNames = array_fill_keys($this->dataProviders, TRUE);
+      $this->classNames = NULL;
     }
 
     $function_name_ptr = $phpcsFile->findNext(T_STRING, $stackPtr + 1, $stackPtr + 3);
@@ -84,7 +118,7 @@ class DataProviderPrefixSniff implements Sniff {
     // @codeCoverageIgnoreEnd
     $function_name = $phpcsFile->getTokens()[$function_name_ptr]['content'];
 
-    if (!isset($this->dataProviders[$function_name])) {
+    if (!isset($this->providerNames[$function_name])) {
       return;
     }
 
@@ -116,39 +150,23 @@ class DataProviderPrefixSniff implements Sniff {
   }
 
   /**
-   * Extracts all data provider method names from @dataProvider annotations.
+   * Finds the data providers that the functions of a file name.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
    *
-   * @return array<string, bool>
-   *   Array of data provider method names as keys.
+   * @return array<int, string>
+   *   Provider method names keyed by the position of the token that holds the
+   *   name.
    */
   private function findDataProviders(File $phpcs_file): array {
-    $tokens = $phpcs_file->getTokens();
+    $finder = new DataProviderFinder();
     $providers = [];
 
-    for ($i = 0; $i < $phpcs_file->numTokens; $i++) {
-      if ($tokens[$i]['code'] !== T_DOC_COMMENT_TAG) {
-        continue;
+    foreach ($phpcs_file->getTokens() as $ptr => $token) {
+      if ($token['code'] === T_FUNCTION) {
+        $providers += $finder->find($phpcs_file, $ptr);
       }
-
-      if ($tokens[$i]['content'] !== '@dataProvider') {
-        continue;
-      }
-
-      $string_ptr = $phpcs_file->findNext(T_DOC_COMMENT_STRING, $i + 1, $i + 3);
-      if ($string_ptr === FALSE) {
-        continue;
-      }
-
-      $method_name = trim($tokens[$string_ptr]['content']);
-
-      if (str_contains($method_name, '::')) {
-        continue;
-      }
-
-      $providers[$method_name] = TRUE;
     }
 
     return $providers;
@@ -215,12 +233,18 @@ class DataProviderPrefixSniff implements Sniff {
    */
   private function findRenames(File $phpcs_file, int $name_ptr, string $old_name, string $new_name): ?array {
     $class_ptr = $this->findClassLike($phpcs_file, $name_ptr) ?? 0;
+    $finder = new DataProviderFinder();
+    $related = $this->findRelatedClasses($phpcs_file, $class_ptr);
     $renames = [];
     $declaring = [];
     $referencing = [];
 
     foreach ($phpcs_file->getTokens() as $ptr => $token) {
-      if (!in_array($token['code'], [T_STRING, T_CONSTANT_ENCAPSED_STRING, T_DOC_COMMENT_STRING], TRUE)) {
+      if (($token['code'] === T_FUNCTION && $finder->hasUnknownName($phpcs_file, $ptr)) || $this->isAttributeAlias($phpcs_file, $ptr) || $this->isTraitAdaptation($phpcs_file, $ptr, [$old_name, $new_name])) {
+        return NULL;
+      }
+
+      if (!in_array($token['code'], [T_STRING, T_DOC_COMMENT_STRING, ...self::STRING_TOKENS], TRUE)) {
         continue;
       }
 
@@ -228,33 +252,39 @@ class DataProviderPrefixSniff implements Sniff {
       $is_own = $token_class_ptr === $class_ptr;
 
       if ($this->isMethodName($phpcs_file, $ptr)) {
-        if ($is_own && $ptr !== $name_ptr && $this->isRenamedTo($token['content'], $old_name, $new_name)) {
+        $is_related = isset($related[$token_class_ptr]);
+        $is_old_name = strcasecmp($token['content'], $old_name) === 0;
+
+        if (($is_own || $is_related) && $ptr !== $name_ptr && $this->isRenamedTo($token['content'], $old_name, $new_name)) {
           return NULL;
         }
 
-        if (strcasecmp($token['content'], $old_name) === 0) {
+        // 1 of the methods can override or implement the other one.
+        if ($is_related && $is_old_name) {
+          return NULL;
+        }
+
+        if ($is_old_name) {
           $declaring[$token_class_ptr] = TRUE;
           $renames += $is_own ? [$ptr => $new_name] : [];
         }
       }
-      elseif ($this->isProviderAnnotation($phpcs_file, $ptr, $old_name)) {
+      elseif ($this->isProviderAnnotation($phpcs_file, $ptr, $old_name) || $this->isProviderAttribute($phpcs_file, $ptr, $old_name)) {
         $referencing[$token_class_ptr] = TRUE;
-        $renames += $is_own ? [$ptr => str_replace($old_name, $new_name, $token['content'])] : [];
+        $renames += $is_own ? [$ptr => str_ireplace($old_name, $new_name, $token['content'])] : [];
       }
       elseif ($this->isReference($phpcs_file, $ptr, $old_name)) {
-        if (!$is_own) {
-          $referencing[$token_class_ptr] = TRUE;
-
-          continue;
-        }
-
-        $content = $this->renameReference($phpcs_file, $ptr, $new_name);
-
-        if ($content === NULL) {
+        // Such a reference can reach the renamed method from any class.
+        if (!$this->isOwnCall($phpcs_file, $ptr)) {
           return NULL;
         }
 
-        $renames[$ptr] = $content;
+        if ($is_own) {
+          $renames[$ptr] = $new_name;
+        }
+        else {
+          $referencing[$token_class_ptr] = TRUE;
+        }
       }
     }
 
@@ -289,6 +319,106 @@ class DataProviderPrefixSniff implements Sniff {
   }
 
   /**
+   * Finds the class-likes in the file that can share methods with a class.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $class_ptr
+   *   The position of the class-like token.
+   *
+   * @return array<int, string>
+   *   Names keyed by the position of the declaring token: the ancestors and
+   *   the descendants of the class, and the other ancestors of these
+   *   descendants. The class itself is left out.
+   */
+  protected function findRelatedClasses(File $phpcs_file, int $class_ptr): array {
+    if ($this->classNames === NULL) {
+      $this->loadClasses($phpcs_file);
+    }
+
+    $names = $this->findReachable($this->parentNames, $this->findReachable($this->childNames, [$this->classNames[$class_ptr] ?? '' => TRUE]));
+
+    return array_diff_key(array_filter($this->classNames, static fn(string $name): bool => isset($names[$name])), [$class_ptr => TRUE]);
+  }
+
+  /**
+   * Reads the names and the ancestors of the class-likes in a file.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   *
+   * @phpstan-assert !null $this->classNames
+   */
+  protected function loadClasses(File $phpcs_file): void {
+    $this->classNames = [];
+    $this->parentNames = [];
+    $this->childNames = [];
+
+    foreach ((new ClassLikeParser())->parse($phpcs_file) as $ptr => $declaration) {
+      $name = strtolower($declaration->name ?? (string) $ptr);
+      $this->classNames[$ptr] = $name;
+
+      foreach ($declaration->ancestors as $ancestor) {
+        $this->parentNames[$name][] = strtolower($ancestor);
+        $this->childNames[strtolower($ancestor)][] = $name;
+      }
+    }
+  }
+
+  /**
+   * Finds the class names that relations link to a set of class names.
+   *
+   * @param array<string, list<string>> $relations
+   *   Class names keyed by the name of a direct relative.
+   * @param array<string, bool> $names
+   *   The class names to start from, as keys.
+   *
+   * @return array<string, bool>
+   *   The names to start from and every name that they lead to, as keys.
+   */
+  protected function findReachable(array $relations, array $names): array {
+    $queue = array_keys($names);
+
+    while ($queue !== []) {
+      foreach ($relations[array_pop($queue)] ?? [] as $name) {
+        if (!isset($names[$name])) {
+          $names[$name] = TRUE;
+          $queue[] = $name;
+        }
+      }
+    }
+
+    return $names;
+  }
+
+  /**
+   * Checks if a token is a method name in the adaptations of a trait use.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   * @param list<string> $names
+   *   The method names to look for.
+   *
+   * @return bool
+   *   TRUE for 1 of the names next to 'as' or before 'insteadof'.
+   */
+  protected function isTraitAdaptation(File $phpcs_file, int $ptr, array $names): bool {
+    $tokens = $phpcs_file->getTokens();
+
+    if ($tokens[$ptr]['code'] !== T_STRING || !in_array(strtolower($tokens[$ptr]['content']), array_map(strtolower(...), $names), TRUE)) {
+      return FALSE;
+    }
+
+    $next_ptr = $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $ptr + 1, NULL, TRUE);
+    $prev_ptr = $phpcs_file->findPrevious([...ClassLikeParser::EMPTY_TOKENS, T_PUBLIC, T_PROTECTED, T_PRIVATE, T_FINAL], $ptr - 1, NULL, TRUE);
+
+    return ($next_ptr !== FALSE && in_array($tokens[$next_ptr]['code'], [T_AS, T_INSTEADOF], TRUE))
+      || ($prev_ptr !== FALSE && $tokens[$prev_ptr]['code'] === T_AS);
+  }
+
+  /**
    * Checks if a token is the name in a method declaration.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
@@ -301,10 +431,15 @@ class DataProviderPrefixSniff implements Sniff {
    */
   private function isMethodName(File $phpcs_file, int $ptr): bool {
     $tokens = $phpcs_file->getTokens();
-    $prev_ptr = $phpcs_file->findPrevious([T_WHITESPACE, T_BITWISE_AND], $ptr - 1, NULL, TRUE);
 
-    return $tokens[$ptr]['code'] === T_STRING
-      && $prev_ptr !== FALSE
+    // The search below is slow in a long docblock.
+    if ($tokens[$ptr]['code'] !== T_STRING) {
+      return FALSE;
+    }
+
+    $prev_ptr = $phpcs_file->findPrevious([...ClassLikeParser::EMPTY_TOKENS, T_BITWISE_AND], $ptr - 1, NULL, TRUE);
+
+    return $prev_ptr !== FALSE
       && $tokens[$prev_ptr]['code'] === T_FUNCTION
       && in_array(end($tokens[$prev_ptr]['conditions']), ClassLikeParser::CLASS_LIKE_TOKENS, TRUE);
   }
@@ -327,7 +462,48 @@ class DataProviderPrefixSniff implements Sniff {
       return TRUE;
     }
 
-    return $method_name !== $old_name && isset($this->dataProviders[$method_name]) && !$this->hasCorrectPrefix($method_name) && strcasecmp($this->suggestName($method_name), $new_name) === 0;
+    return $method_name !== $old_name && isset($this->providerNames[$method_name]) && !$this->hasCorrectPrefix($method_name) && strcasecmp($this->suggestName($method_name), $new_name) === 0;
+  }
+
+  /**
+   * Checks if a token gives an imported data provider attribute an alias.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   *
+   * @return bool
+   *   TRUE for the 'as' keyword after a name that ends with 'DataProvider' or
+   *   'DataProviderExternal'.
+   */
+  protected function isAttributeAlias(File $phpcs_file, int $ptr): bool {
+    $tokens = $phpcs_file->getTokens();
+
+    if ($tokens[$ptr]['code'] !== T_AS) {
+      return FALSE;
+    }
+
+    $name_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $ptr - 1, NULL, TRUE);
+
+    return preg_match('/(^|\\\\)DataProvider(External)?$/i', $tokens[$name_ptr]['content']) === 1;
+  }
+
+  /**
+   * Checks if a token is the method name in a data provider attribute.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   * @param string $name
+   *   The method name.
+   *
+   * @return bool
+   *   TRUE if the attribute names the method, FALSE otherwise.
+   */
+  protected function isProviderAttribute(File $phpcs_file, int $ptr, string $name): bool {
+    return $phpcs_file->getTokens()[$ptr]['code'] === T_CONSTANT_ENCAPSED_STRING && strcasecmp($this->dataProviders[$ptr] ?? '', $name) === 0;
   }
 
   /**
@@ -346,17 +522,28 @@ class DataProviderPrefixSniff implements Sniff {
   private function isProviderAnnotation(File $phpcs_file, int $ptr, string $name): bool {
     $tokens = $phpcs_file->getTokens();
 
-    if ($tokens[$ptr]['code'] !== T_DOC_COMMENT_STRING || trim($tokens[$ptr]['content']) !== $name) {
-      return FALSE;
-    }
-
-    $tag_ptr = $phpcs_file->findPrevious(T_DOC_COMMENT_TAG, $ptr - 1, $ptr - 3);
-
-    return $tag_ptr !== FALSE && $tokens[$tag_ptr]['content'] === '@dataProvider';
+    return $tokens[$ptr]['code'] === T_DOC_COMMENT_STRING && strcasecmp(trim($tokens[$ptr]['content']), $name) === 0 && $this->followsProviderTag($phpcs_file, $ptr);
   }
 
   /**
-   * Checks if a token can refer to a method outside of an annotation.
+   * Checks if a docblock string follows a '@dataProvider' tag.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the string.
+   *
+   * @return bool
+   *   TRUE if the string is the value of the tag, FALSE otherwise.
+   */
+  protected function followsProviderTag(File $phpcs_file, int $ptr): bool {
+    $tag_ptr = $phpcs_file->findPrevious(T_DOC_COMMENT_TAG, $ptr - 1, $ptr - 3);
+
+    return $tag_ptr !== FALSE && $phpcs_file->getTokens()[$tag_ptr]['content'] === '@dataProvider';
+  }
+
+  /**
+   * Checks if a token can refer to a method by its name.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
@@ -366,21 +553,29 @@ class DataProviderPrefixSniff implements Sniff {
    *   The method name.
    *
    * @return bool
-   *   TRUE for a string with the method name and for a method call.
+   *   TRUE for a method call, for a '@dataProvider' annotation that contains
+   *   the method name, and for a string that is the method name or has it
+   *   after '->', '?->' or '::'.
    */
   private function isReference(File $phpcs_file, int $ptr, string $name): bool {
     $tokens = $phpcs_file->getTokens();
 
-    if ($tokens[$ptr]['code'] === T_CONSTANT_ENCAPSED_STRING) {
-      return strcasecmp(trim($tokens[$ptr]['content'], '\'"'), $name) === 0;
+    if (in_array($tokens[$ptr]['code'], self::STRING_TOKENS, TRUE)) {
+      return strcasecmp(trim($tokens[$ptr]['content'], "'\" \t\r\n"), $name) === 0
+        || preg_match('/(?:->|::)\s*+' . preg_quote($name, '/') . '(?![\w\x80-\xff])/i', $tokens[$ptr]['content']) === 1;
     }
 
-    if ($tokens[$ptr]['code'] !== T_STRING || strcasecmp($tokens[$ptr]['content'], $name) !== 0) {
+    if ($tokens[$ptr]['code'] === T_DOC_COMMENT_STRING) {
+      return preg_match('/(?<![\w\x80-\xff])' . preg_quote($name, '/') . '(?![\w\x80-\xff])/i', $tokens[$ptr]['content']) === 1
+        && ($this->followsProviderTag($phpcs_file, $ptr) || str_contains($tokens[$ptr]['content'], '@dataProvider'));
+    }
+
+    if (strcasecmp($tokens[$ptr]['content'], $name) !== 0) {
       return FALSE;
     }
 
-    $next_ptr = $phpcs_file->findNext(T_WHITESPACE, $ptr + 1, NULL, TRUE);
-    $prev_ptr = $phpcs_file->findPrevious(T_WHITESPACE, $ptr - 1, NULL, TRUE);
+    $next_ptr = $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $ptr + 1, NULL, TRUE);
+    $prev_ptr = $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $ptr - 1, NULL, TRUE);
 
     return $next_ptr !== FALSE
       && $tokens[$next_ptr]['code'] === T_OPEN_PARENTHESIS
@@ -388,36 +583,31 @@ class DataProviderPrefixSniff implements Sniff {
   }
 
   /**
-   * Renames a method in a token that refers to it.
+   * Checks if a reference to a method is a call on the class that contains it.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
    * @param int $ptr
-   *   The position of the token.
-   * @param string $new_name
-   *   The new method name.
+   *   The position of the token that refers to the method.
    *
-   * @return string|null
-   *   The new content for a call on '$this', 'self' or 'static' and for the
-   *   argument of a DataProvider attribute. NULL for any other reference.
+   * @return bool
+   *   TRUE for a call on '$this', 'self' or 'static', FALSE for any other
+   *   reference.
    */
-  private function renameReference(File $phpcs_file, int $ptr, string $new_name): ?string {
+  protected function isOwnCall(File $phpcs_file, int $ptr): bool {
     $tokens = $phpcs_file->getTokens();
-    $prev_ptr = $phpcs_file->findPrevious(T_WHITESPACE, $ptr - 1, NULL, TRUE);
-    $owner_ptr = $phpcs_file->findPrevious(T_WHITESPACE, $prev_ptr - 1, NULL, TRUE);
-    $owner = $owner_ptr === FALSE ? '' : $tokens[$owner_ptr]['content'];
 
-    if ($tokens[$ptr]['code'] === T_STRING) {
-      return in_array(strtolower($owner), ['$this', 'self', 'static'], TRUE) ? $new_name : NULL;
+    if ($tokens[$ptr]['code'] !== T_STRING) {
+      return FALSE;
     }
 
-    if (empty($tokens[$ptr]['nested_attributes']) || $tokens[$prev_ptr]['code'] !== T_OPEN_PARENTHESIS || preg_match('/(^|\\\\)DataProvider$/', $owner) !== 1) {
-      return NULL;
-    }
+    $operator_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $ptr - 1, NULL, TRUE);
+    $owner_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $operator_ptr - 1, NULL, TRUE);
+    $prev_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $owner_ptr - 1, NULL, TRUE);
 
-    $quote = $tokens[$ptr]['content'][0];
-
-    return $quote . $new_name . $quote;
+    // A property or a constant can have the name 'self' or 'static'.
+    return in_array(strtolower($tokens[$owner_ptr]['content']), ['$this', 'self', 'static'], TRUE)
+      && !in_array($tokens[$prev_ptr]['code'], [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON], TRUE);
   }
 
   /**
