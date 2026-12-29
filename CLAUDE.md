@@ -277,6 +277,7 @@ Enforces that a data provider name starts with `$prefix` (default: `dataProvider
   - Another class in the file names the provider without declaring it.
   - A class in the file refers to the provider in any other way, such as `ATest::provideUser()`, a callable array, `#[DataProviderExternal]` or an annotation with more than the name.
   - `DataProviderFinder::hasUnknownName()` returns `TRUE` for a method in the file.
+  - The file imports `DataProvider` with an alias, because `DataProviderFinder` doesn't resolve imports.
 
 #### DataProviderMatchesTestNameSniff
 
@@ -302,7 +303,7 @@ Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 This project uses **2 complementary testing approaches**:
 
-#### 1. Unit Tests (1275 tests, 1597 assertions, 100% coverage)
+#### 1. Unit Tests (1279 tests, 1603 assertions, 100% coverage)
 
 Tests are organized by class hierarchy:
 
@@ -396,7 +397,7 @@ Tests include:
 - `runPhpcbf()` fixes a copy that keeps the `.php` extension, because PHPCS 3 skips files without a known extension
 
 **Coverage:**
-- Line coverage: 100% (1326/1326 lines covered)
+- Line coverage: 100% (1331/1331 lines covered)
 - Reports: `.logs/.coverage-html/index.html` and `.logs/cobertura.xml`
 
 ### Code Quality Tools

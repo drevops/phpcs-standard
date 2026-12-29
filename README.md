@@ -378,6 +378,7 @@ A violation is reported without an auto-fix in these cases:
 - Another class in the file uses the provider's name and doesn't declare a method with that name.
 - A class in the file refers to the provider in any other way. Examples are a callable array, `MyTest::providerCustom()`, `@dataProvider MyTest::providerCustom` and `#[DataProviderExternal]`.
 - A `#[DataProvider]` attribute in the file has an argument that isn't a single string, such as a constant.
+- The file imports the `DataProvider` attribute with an alias, as in `use PHPUnit\Framework\Attributes\DataProvider as Provider;`.
 
 `phpcbf` leaves references in other files unchanged. When a test class in another file uses the provider, update that class yourself.
 

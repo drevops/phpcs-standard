@@ -210,6 +210,8 @@ class DataProviderPrefixSniffFunctionalTest extends FunctionalTestCase {
       'attribute with an escape sequence' => $class . ' #[DataProvider("provide\x55ser")] public function testB($b) {} }',
       'attribute of another package' => $class . ' #[\Acme\DataProvider(\'provideUser\')] public function testB($b) {} }',
       'imported attribute with an alias' => $class . ' #[Provider(\'provideUser\')] public function testB($b) {} }',
+      'imported attribute with an alias and a constant' => 'use PHPUnit\Framework\Attributes\DataProvider as Provider; ' . $class . ' #[Provider(Names::USER)] public function testB($b) {} }',
+      'imported attribute with an alias in a group' => 'use PHPUnit\Framework\Attributes\{DataProvider /* A. */ as Provider}; ' . $class . ' #[Provider(Names::USER)] public function testB($b) {} }',
       'attribute of a property' => $class . ' #[DataProvider(\'provideUser\')] public $b; }',
       'external attribute of the class' => $class . ' #[DataProviderExternal(self::class, \'provideUser\')] public function testB($b) {} }',
       'external annotation of the class' => $class . ' /** @dataProvider ATest::provideUser */ public function testB($b) {} }',

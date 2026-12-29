@@ -208,7 +208,7 @@ class DataProviderPrefixSniff implements Sniff {
     $referencing = [];
 
     foreach ($phpcs_file->getTokens() as $ptr => $token) {
-      if ($token['code'] === T_FUNCTION && $finder->hasUnknownName($phpcs_file, $ptr)) {
+      if (($token['code'] === T_FUNCTION && $finder->hasUnknownName($phpcs_file, $ptr)) || $this->isAttributeAlias($phpcs_file, $ptr)) {
         return NULL;
       }
 
@@ -318,6 +318,29 @@ class DataProviderPrefixSniff implements Sniff {
     }
 
     return $method_name !== $old_name && isset($this->providerNames[$method_name]) && !$this->hasCorrectPrefix($method_name) && strcasecmp($this->suggestName($method_name), $new_name) === 0;
+  }
+
+  /**
+   * Checks if a token gives the imported DataProvider attribute an alias.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   *
+   * @return bool
+   *   TRUE for the 'as' keyword after a name that ends with 'DataProvider'.
+   */
+  protected function isAttributeAlias(File $phpcs_file, int $ptr): bool {
+    $tokens = $phpcs_file->getTokens();
+
+    if ($tokens[$ptr]['code'] !== T_AS) {
+      return FALSE;
+    }
+
+    $name_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $ptr - 1, NULL, TRUE);
+
+    return preg_match('/(^|\\\\)DataProvider$/i', $tokens[$name_ptr]['content']) === 1;
   }
 
   /**
