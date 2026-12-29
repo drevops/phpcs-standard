@@ -6,6 +6,7 @@ namespace DrevOps\Helpers;
 
 use PHP_CodeSniffer\Files\File;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 
 /**
  * Finds the data providers that a method names in its docblock and attributes.
@@ -18,6 +19,11 @@ final class DataProviderFinder {
    * The class of the attribute that names a data provider.
    */
   protected const string ATTRIBUTE_CLASS = DataProvider::class;
+
+  /**
+   * The class of the attribute that names a data provider of another class.
+   */
+  protected const string EXTERNAL_ATTRIBUTE_CLASS = DataProviderExternal::class;
 
   /**
    * Modifiers of a method.
@@ -51,8 +57,9 @@ final class DataProviderFinder {
    *   The position of the function token.
    *
    * @return bool
-   *   TRUE if the argument of a 'DataProvider' attribute is missing, is not a
-   *   single string literal or can contain an escape sequence.
+   *   TRUE if the method name in a 'DataProvider' or 'DataProviderExternal'
+   *   attribute is missing, is not a single string literal or can contain an
+   *   escape sequence.
    */
   public function hasUnknownName(File $phpcs_file, int $function_ptr): bool {
     $tokens = $phpcs_file->getTokens();
@@ -75,9 +82,9 @@ final class DataProviderFinder {
    *   The position of the function token.
    *
    * @return array<int, string|null>
-   *   Names in source order, including external ones, keyed by the position of
-   *   the token that holds the name. NULL, keyed by the position of the opening
-   *   parenthesis, for an attribute without a readable name.
+   *   Names in source order, including external annotations, keyed by the
+   *   position of the token that holds the name. NULL, keyed by the position
+   *   of the opening parenthesis, for an attribute without a readable name.
    */
   protected function readHeader(File $phpcs_file, int $function_ptr): array {
     $tokens = $phpcs_file->getTokens();
@@ -144,6 +151,8 @@ final class DataProviderFinder {
   /**
    * Reads the names in the 'DataProvider' attributes of an attribute group.
    *
+   * A 'DataProviderExternal' attribute counts only without a readable name.
+   *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
    * @param int $opener
@@ -173,9 +182,13 @@ final class DataProviderFinder {
       elseif ($token['code'] === T_OPEN_PARENTHESIS) {
         $arguments_closer = $token['parenthesis_closer'] ?? $closer;
 
-        if ($this->isDataProvider($attribute)) {
+        if ($this->isAttribute($attribute, self::ATTRIBUTE_CLASS)) {
           $name_ptr = $this->findNameArgument($phpcs_file, $ptr, $arguments_closer);
           $names[$name_ptr ?? $ptr] = $name_ptr === NULL ? NULL : trim($tokens[$name_ptr]['content'], '\'"');
+        }
+        elseif ($this->isAttribute($attribute, self::EXTERNAL_ATTRIBUTE_CLASS)) {
+          $name_ptr = $this->findExternalNameArgument($phpcs_file, $ptr, $arguments_closer);
+          $names += $name_ptr === NULL || str_contains($tokens[$name_ptr]['content'], '\\') ? [$ptr => NULL] : [];
         }
 
         $ptr = $arguments_closer;
@@ -186,21 +199,51 @@ final class DataProviderFinder {
   }
 
   /**
-   * Checks if an attribute is the 'DataProvider' attribute of PHPUnit.
+   * Checks if an attribute is an attribute of PHPUnit.
    *
    * @param string $attribute
    *   The attribute name as written.
+   * @param class-string $class_name
+   *   The class of the attribute.
    *
    * @return bool
    *   TRUE for the full class name, and for a short or qualified name with the
    *   same last segment. Imports are not resolved.
    */
-  protected function isDataProvider(string $attribute): bool {
+  protected function isAttribute(string $attribute, string $class_name): bool {
     if (str_starts_with($attribute, '\\')) {
-      return strcasecmp($attribute, '\\' . self::ATTRIBUTE_CLASS) === 0;
+      return strcasecmp($attribute, '\\' . $class_name) === 0;
     }
 
-    return preg_match('/(^|\\\\)DataProvider$/i', $attribute) === 1;
+    $parser = new ClassLikeParser();
+
+    return strcasecmp($parser->getShortName($attribute), $parser->getShortName($class_name)) === 0;
+  }
+
+  /**
+   * Finds the argument with the method name of a 'DataProviderExternal'.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $opener
+   *   The position of the opening parenthesis of the arguments.
+   * @param int $closer
+   *   The position of the closing parenthesis of the arguments.
+   *
+   * @return int|null
+   *   The position of the string, or NULL when the argument is missing or is
+   *   not a single string literal.
+   */
+  protected function findExternalNameArgument(File $phpcs_file, int $opener, int $closer): ?int {
+    $first_ptr = $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $opener + 1, $closer, TRUE);
+
+    if ($first_ptr !== FALSE && $phpcs_file->getTokens()[$first_ptr]['code'] === T_PARAM_NAME) {
+      return $this->findNameArgument($phpcs_file, $opener, $closer);
+    }
+
+    $comma_ptr = $phpcs_file->findNext(T_COMMA, $opener + 1, $closer);
+
+    return $comma_ptr === FALSE ? NULL : $this->findNameArgument($phpcs_file, $comma_ptr, $closer);
   }
 
   /**
@@ -209,7 +252,7 @@ final class DataProviderFinder {
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
    * @param int $opener
-   *   The position of the opening parenthesis of the arguments.
+   *   The position of the token before the argument.
    * @param int $closer
    *   The position of the closing parenthesis of the arguments.
    *

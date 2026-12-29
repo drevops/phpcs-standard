@@ -376,11 +376,14 @@ A violation is reported without an auto-fix in these cases:
 
 - Another method in the class has the new name or would get it.
 - Another class in the file uses the provider's name and doesn't declare a method with that name.
-- A class in the file refers to the provider in any other way. Examples are a callable array, `MyTest::providerCustom()`, `@dataProvider MyTest::providerCustom` and `#[DataProviderExternal]`.
-- A `#[DataProvider]` attribute in the file has an argument that isn't a single string, such as a constant.
-- The file imports the `DataProvider` attribute with an alias, as in `use PHPUnit\Framework\Attributes\DataProvider as Provider;`.
+- A related class, interface or trait in the file has a method with the old or the new name, or a method that would get the new name. A class is related to its parents, interfaces, traits and child classes. It's also related to the other interfaces and traits of its child classes.
+- A trait `use` block in the file has the old or the new name, as in `use Users { load as providerCustom; }`.
+- The file refers to the provider in any other way. Examples are a callable array, `MyTest::providerCustom()`, `@dataProvider MyTest::providerCustom` and `#[DataProviderExternal]`.
+- A string in the file has the provider's name after `->`, `?->` or `::`, as in `"{$this->providerCustom()}"`.
+- A `#[DataProvider]` or `#[DataProviderExternal]` attribute in the file has a method name that isn't a single string, such as a constant.
+- The file imports 1 of these attributes with an alias, as in `use PHPUnit\Framework\Attributes\DataProvider as Provider;`.
 
-`phpcbf` leaves references in other files unchanged. When a test class in another file uses the provider, update that class yourself.
+`phpcbf` leaves references in other files unchanged. When a class in another file uses, overrides or declares the provider, update that class yourself.
 
 ## `DataProviderMatchesTestName`
 

@@ -459,13 +459,13 @@ PHP;
    * Tests that a provider without a safe rename is reported as not fixable.
    *
    * @param string $code
-   *   The code with 1 violation.
+   *   The code where every violation has the same message.
    */
   #[DataProviderExternal(DataProviderPrefixSniffFunctionalTest::class, 'dataProviderUnsafeRename')]
   public function testUnsafeRename(string $code): void {
     $file = $this->processCode("<?php\n" . $code . "\n");
 
-    $this->assertSame(['Data provider method "provideUser" should start with prefix "dataProvider", suggested name: "dataProviderUser"'], $this->getErrorMessages($file));
+    $this->assertSame(['Data provider method "provideUser" should start with prefix "dataProvider", suggested name: "dataProviderUser"'], array_values(array_unique($this->getErrorMessages($file))));
     $this->assertSame(0, $file->getFixableCount());
   }
 
