@@ -193,6 +193,10 @@ class NamedArgumentFinderTest extends UnitTestCase {
       'positional call in a string' => ['class A { function f($orderId) { return "{$this->f(1, $a[0])} {$this->f("a:")} {$this->f()}"; } }', 'class A { function f($order_id) { return "{$this->f(1, $a[0])} {$this->f("a:")} {$this->f()}"; } }'],
       'call of another function in a string' => ['class A { function f($orderId) { return "{$this->g(id: 1, ...$a)} orderly"; } }', 'class A { function f($order_id) { return "{$this->g(id: 1, ...$a)} orderly"; } }'],
       'new name for an unknown function' => ['class A { function f($orderId) {} } $a->f(order_id: 1);', 'class A { function f($order_id) {} } $a->f(order_id: 1);'],
+      'braces after a case' => [
+        'function f($orderId) { switch ($orderId) { case 1: { f(orderId: 1); break; } default: {} } }',
+        'function f($order_id) { switch ($order_id) { case 1: { f(order_id: 1); break; } default: {} } }',
+      ],
       'closure in an array that unpacks another array' => ['$a = array(...$b, 1 => fn($orderId) => 1);', '$a = array(...$b, 1 => fn($order_id) => 1);'],
       'call_user_func_array() without arguments' => ['function f($orderId) {} call_user_func_array();', 'function f($order_id) {} call_user_func_array();'],
       'closure passed to a call in an unpacked argument' => [

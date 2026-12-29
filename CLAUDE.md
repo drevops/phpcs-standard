@@ -298,7 +298,7 @@ Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 This project uses **2 complementary testing approaches**:
 
-#### 1. Unit Tests (975 tests, 1206 assertions, 100% coverage)
+#### 1. Unit Tests (976 tests, 1207 assertions, 100% coverage)
 
 Tests are organized by class hierarchy:
 
@@ -392,7 +392,7 @@ Tests include:
 - `runPhpcbf()` fixes a copy that keeps the `.php` extension, because PHPCS 3 skips files without a known extension
 
 **Coverage:**
-- Line coverage: 100% (1312/1312 lines covered)
+- Line coverage: 100% (1317/1317 lines covered)
 - Reports: `.logs/.coverage-html/index.html` and `.logs/cobertura.xml`
 
 ### Code Quality Tools

@@ -442,23 +442,30 @@ final class NamedArgumentFinder {
       return FALSE;
     }
 
+    $depth = 0;
+
     foreach ($tokens as $token) {
+      // The braces after a 'case' have no 'bracket_closer'.
+      $depth += match ($token['code']) {
+        T_OPEN_CURLY_BRACKET => 1,
+        T_CLOSE_CURLY_BRACKET => -1,
+        default => 0,
+      };
       $key = match ($token['code']) {
         T_OPEN_PARENTHESIS, T_CLOSE_PARENTHESIS => 'parenthesis_closer',
         T_OPEN_SQUARE_BRACKET, T_CLOSE_SQUARE_BRACKET => 'bracket_closer',
         T_OPEN_SHORT_ARRAY, T_CLOSE_SHORT_ARRAY => 'bracket_closer',
-        T_OPEN_CURLY_BRACKET, T_CLOSE_CURLY_BRACKET => 'bracket_closer',
         T_ATTRIBUTE => 'attribute_closer',
         T_PARAM_NAME => 'nested_parenthesis',
         default => 'code',
       };
 
-      if (!isset($token[$key])) {
+      if ($depth < 0 || !isset($token[$key])) {
         return FALSE;
       }
     }
 
-    return TRUE;
+    return $depth === 0;
   }
 
   /**
@@ -620,7 +627,7 @@ final class NamedArgumentFinder {
   protected function loadProperty(File $phpcs_file, int $ptr): void {
     $token = $phpcs_file->getTokens()[$ptr];
 
-    if (!isset($this->classes[array_key_last($token['conditions'])])) {
+    if (!isset($this->classes[(int) array_key_last($token['conditions'])])) {
       return;
     }
 
@@ -706,7 +713,7 @@ final class NamedArgumentFinder {
    */
   protected function loadFunction(File $phpcs_file, int $ptr): void {
     $name = (string) $phpcs_file->getDeclarationName($ptr);
-    $class_ptr = array_key_last($phpcs_file->getTokens()[$ptr]['conditions']);
+    $class_ptr = (int) array_key_last($phpcs_file->getTokens()[$ptr]['conditions']);
 
     if (isset($this->classes[$class_ptr])) {
       $this->methods[strtolower($name)][$class_ptr] = $ptr;
@@ -1033,7 +1040,7 @@ final class NamedArgumentFinder {
     }
 
     $name = strtolower((string) $phpcs_file->getDeclarationName($function_ptr));
-    $class = $this->classes[array_key_last($tokens[$function_ptr]['conditions'])] ?? NULL;
+    $class = $this->classes[(int) array_key_last($tokens[$function_ptr]['conditions'])] ?? NULL;
 
     if ($class === NULL || $name !== '__construct') {
       return $this->passedNames[$opener][$name] ?? NULL;
