@@ -240,9 +240,10 @@ The fixer renames the parameter in the signature, in the body, in the `@param` t
 - An alias or a visibility in a trait use makes every call of that name unknown.
 - A call on `$this` or `static`, and on `self` in a trait, can reach the method of every descendant in the file, including the methods that a descendant gets from a trait. A class with an unknown parent counts as a possible descendant. When the file has `class_alias`, such a call can reach every method with the name. Child classes in other files don't count.
 - A call that unpacks an array returns `NULL` when it reaches the function or can reach it by its name. `isList()` exempts an array literal that shows only integer keys. The same applies to the array of `call_user_func_array()`.
-- `isUnknown()` finds the calls that only code outside of the file can link to the function: a call of an unknown function, and `new Name()` or `parent::__construct()` when the file doesn't declare the class (`isForeignInstantiation()`). When such a call unpacks an array, `find()` returns `NULL` only when the file has the old name in `$words` or as another named argument. `$words` holds string text, names, properties and enum cases.
+- `isUnknown()` finds the calls that only code outside of the file can link to the function: a call of an unknown function, and `new Name()` or `parent::__construct()` for the constructor of an unrelated class. `findInstantiatedClasses()` returns the related classes: the named class, its descendants and their ancestors in the file. There are none when the file doesn't declare the class. When such a call unpacks an array, `find()` returns `NULL` only when the file has the old name in `$words` or as another named argument. `$words` holds string text, names, properties and enum cases.
 - `$hasHiddenCalls` marks a file with `eval()`, with the name of a forwarding function in a string or an import, or with an unpacked array in a string. The old name elsewhere in such a file makes `find()` return `NULL`.
 - `isCalledInString()` finds an interpolated expression with parentheses and the old name, and one that calls the function with arguments that aren't clearly positional. `find()` then returns `NULL`. `readExpressions()` finds the end of an expression without parsing it. An expression with an unclear end, such as one with a comment, takes the rest of the string, so some harmless strings are reported too.
+- Skips `ClassLikeParser::EMPTY_TOKENS` next to every token it compares, so a comment of any kind can be inside a call. `DataProviderFinder` uses the same list.
 - `hasCompleteTokens()` checks that every bracket, named argument and string is complete. For unfinished code, `find()` returns `NULL` and reads no call. The other methods can rely on closing brackets.
 - A call that passes the new name to the function returns `NULL`.
 - A variadic parameter keeps the names of the arguments it collects. Its own rename changes no arguments, and a function that has one is also checked for the new name.
@@ -298,7 +299,7 @@ Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 This project uses **2 complementary testing approaches**:
 
-#### 1. Unit Tests (976 tests, 1207 assertions, 100% coverage)
+#### 1. Unit Tests (1192 tests, 1500 assertions, 100% coverage)
 
 Tests are organized by class hierarchy:
 
@@ -392,7 +393,7 @@ Tests include:
 - `runPhpcbf()` fixes a copy that keeps the `.php` extension, because PHPCS 3 skips files without a known extension
 
 **Coverage:**
-- Line coverage: 100% (1317/1317 lines covered)
+- Line coverage: 100% (1330/1330 lines covered)
 - Reports: `.logs/.coverage-html/index.html` and `.logs/cobertura.xml`
 
 ### Code Quality Tools

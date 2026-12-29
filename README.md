@@ -104,11 +104,11 @@ A violation is reported without an auto-fix in these cases:
 - The new name is reserved, already used by another variable in the scope or also the new name of another variable in the scope.
 - The scope can reach the variable by name with `global`, `compact()`, `extract()`, `get_defined_vars()` or a variable variable such as `$$name`.
 - An expression inside a string could refer to a static property or to literal text.
-- A call in the file passes the parameter by name, and the sniff can't tell which function it reaches. Examples are `$order->process(orderId: 1)`, a closure called through a variable, `$this->process(orderId: 1)` inside a closure or in a file with `class_alias()`, `call_user_func()`, a call that also gets the function as a callable, and a method that a child class in the file overrides, itself or through a trait.
-- A call in the file unpacks an array into the function, and the array isn't a literal list. `processOrder(...[1, 2])` is safe, but `processOrder(...$values)` could pass the old name. The same applies to a method with the same name on another object, such as `$this->log->write(...$values)` in a class with its own `write()`, to `new $class(...$values)` for a constructor, and to a call that also gets the function as a callable, such as `array_map('processOrder', ...$lists)`.
-- A call in the file unpacks an array into an unknown function, such as `$callback(...$values)`, or into a class that the file doesn't declare, such as `new ArrayObject(...$values)`, and the old name appears elsewhere in the file, for example as a property or in a string.
+- A call in the file passes the parameter by name, and the sniff can't tell which function it reaches. Examples are `$order->process(orderId: 1)` and a closure called through a variable.
+- A call in the file could unpack an array into the function, and the array isn't a literal list. Examples are `processOrder(...$values)`, and `$this->log->write(...$values)` in a class with its own `write()`.
+- A call in the file unpacks an array into an unknown function, such as `$callback(...$values)`, or into a constructor outside of the file, such as `new ArrayObject(...$values)`, and the old name appears elsewhere in the file, for example as a property or in a string.
 - A string in the file has an expression that calls the function with more than plain arguments, or that has a call and the old name, such as `"{$this->process(orderId: 1)}"`.
-- The old name appears elsewhere in the file, and the file has a call that the sniff can't read. Examples are `eval()` and the name of a forwarding function in a string, such as `'call_user_func_array'`.
+- The old name appears elsewhere in the file, and the file uses `eval()`, or passes an array to `call_user_func_array()` or a reflection method such as `invokeArgs()`, directly or through its name in a string.
 - A call in the file already passes the new name to the function.
 - The code is unfinished: a bracket or a string has no end.
 
