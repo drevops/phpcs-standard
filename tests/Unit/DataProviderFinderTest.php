@@ -66,6 +66,7 @@ class DataProviderFinderTest extends UnitTestCase {
       'attribute without arguments' => ["#[DataProvider()]\npublic function", []],
       'attribute with a second argument' => ["#[DataProvider('own', FALSE)]\npublic function", ['own']],
       'attribute with a trailing comma' => ["#[DataProvider(\n  // Comment.\n  'own',\n)]\npublic function", ['own']],
+      'attribute with doc comments in its arguments' => ["#[DataProvider(/** @see other */ 'own' /** Text. */)]\npublic function", ['own']],
       'attribute with a named argument' => ["#[DataProvider(methodName: 'own')]\npublic function", ['own']],
       'attribute with named arguments in another order' => ["#[DataProvider(validateArgumentCount: FALSE, methodName: 'own')]\npublic function", ['own']],
       'attribute without the named argument' => ["#[DataProvider(other: 'other')]\npublic function", []],
