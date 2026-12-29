@@ -244,4 +244,28 @@ abstract class UnitTestCase extends TestCase {
     return $file->fixer->getContents();
   }
 
+  /**
+   * Data provider for the tests of the class check in the data provider sniffs.
+   *
+   * @return array<string, array{string, bool}>
+   *   The class header, and whether the sniff checks the class.
+   */
+  public static function dataProviderProcessChecksTestClass(): array {
+    return [
+      'short parent name' => ['class LoginCheck extends TestCase', TRUE],
+      'qualified parent name' => ['class LoginCheck extends Framework\TestCase', TRUE],
+      'fully qualified parent name' => ['class LoginCheck extends \PHPUnit\Framework\TestCase', TRUE],
+      'fully qualified parent name in the global namespace' => ['class LoginCheck extends \TestCase', TRUE],
+      'relative parent name' => ['class LoginCheck extends namespace\TestCase', TRUE],
+      'qualified parent name with a prefix' => ['class LoginCheck extends \Drupal\Tests\UnitTestCase', TRUE],
+      'qualified parent name and an interface' => ['class LoginCheck extends \PHPUnit\Framework\TestCase implements \Countable', TRUE],
+      'comment before the parent name' => ['class LoginCheck extends /* Comment. */ TestCase', TRUE],
+      'test class name' => ['class LoginTest', TRUE],
+      'no parent' => ['class LoginCheck', FALSE],
+      'qualified name of another parent' => ['class LoginCheck extends \PHPUnit\Framework\Assert', FALSE],
+      'parent in a namespace that ends with TestCase' => ['class LoginCheck extends \Acme\TestCase\Base', FALSE],
+      'interface that ends with TestCase' => ['class LoginCheck extends Base implements \Acme\TestCase', FALSE],
+    ];
+  }
+
 }

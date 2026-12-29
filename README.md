@@ -478,7 +478,7 @@ public function dataProviderUserLogin() {}
 
 ## Test classes
 
-The data provider sniffs check a class when its name ends with `Test` or `TestCase`, or when the name of its parent class ends with `TestCase`.
+The data provider sniffs check a class when its name ends with `Test` or `TestCase`, or when the name of its parent class ends with `TestCase`. The parent name can be short, qualified or fully qualified.
 
 ## Contribute
 

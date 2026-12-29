@@ -235,4 +235,35 @@ class ClassLikeParserTest extends UnitTestCase {
     ];
   }
 
+  /**
+   * Test reading the names in the extends clause.
+   *
+   * @param string $code
+   *   PHP code to parse.
+   * @param int|string $token_code
+   *   Code of the declaring token.
+   * @param list<string> $expected
+   *   Expected names as written.
+   */
+  #[DataProvider('dataProviderReadExtendedNames')]
+  public function testReadExtendedNames(string $code, int|string $token_code, array $expected): void {
+    $file = $this->processCode($code);
+
+    $this->assertSame($expected, (new ClassLikeParser())->readExtendedNames($file, $this->findTokenByCode($file, $token_code)));
+  }
+
+  public static function dataProviderReadExtendedNames(): array {
+    return [
+      'no_clause' => ['<?php class Foo implements Bar {}', T_CLASS, []],
+      'short_name' => ['<?php class Foo extends Bar implements Baz {}', T_CLASS, ['Bar']],
+      'imported_name' => ['<?php use Vendor\Base as Bar; class Foo extends Bar {}', T_CLASS, ['Bar']],
+      'qualified_name' => ['<?php class Foo extends Sub\Bar {}', T_CLASS, ['Sub\Bar']],
+      'fully_qualified_name' => ['<?php class Foo extends \Vendor\Bar {}', T_CLASS, ['\Vendor\Bar']],
+      'relative_name' => ['<?php class Foo extends namespace\Bar {}', T_CLASS, ['namespace\Bar']],
+      'several_interfaces' => ['<?php interface Foo extends Bar, \Vendor\Baz {}', T_INTERFACE, ['Bar', '\Vendor\Baz']],
+      'anonymous_class_with_anonymous_class_argument' => ['<?php new class(new class extends Inner {}) extends Outer {};', T_ANON_CLASS, ['Outer']],
+      'no_body' => ['<?php class Foo extends Bar', T_CLASS, []],
+    ];
+  }
+
 }

@@ -8,6 +8,7 @@ use DrevOps\PhpcsStandard\Tests\Functional\DataProviderPrefixSniffFunctionalTest
 use DrevOps\Sniffs\TestingPractices\DataProviderPrefixSniff;
 use PHP_CodeSniffer\Ruleset;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 
 /**
@@ -38,91 +39,6 @@ class DataProviderPrefixSniffTest extends UnitTestCase {
   public function testRegister(): void {
     $result = $this->sniff->register();
     $this->assertEquals([T_FUNCTION], $result);
-  }
-
-  /**
-   * Tests isTestClass method with valid test class names.
-   */
-  public function testIsTestClassWithValidTestClassName(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  public function testSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('isTestClass');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertTrue($result);
-  }
-
-  /**
-   * Tests isTestClass method with TestCase suffix.
-   */
-  public function testIsTestClassWithTestCaseSuffix(): void {
-    $code = <<<'PHP'
-<?php
-class MyTestCase {
-  public function testSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('isTestClass');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertTrue($result);
-  }
-
-  /**
-   * Tests isTestClass method with class extending TestCase.
-   */
-  public function testIsTestClassWithExtendsTestCase(): void {
-    $code = <<<'PHP_WRAP'
-    <?php
-    use PHPUnit\Framework\TestCase;
-    class MyClass extends TestCase {
-      public function testSomething() {}
-    }
-    PHP_WRAP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('isTestClass');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertTrue($result);
-  }
-
-  /**
-   * Tests isTestClass method with non-test class.
-   */
-  public function testIsTestClassWithNonTestClass(): void {
-    $code = <<<'PHP'
-<?php
-class MyClass {
-  public function doSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('isTestClass');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertFalse($result);
   }
 
   /**
@@ -441,25 +357,6 @@ PHP;
   }
 
   /**
-   * Tests isTestClass with function not in a class.
-   */
-  public function testIsTestClassWithFunctionNotInClass(): void {
-    $code = <<<'PHP'
-<?php
-function globalFunction() {}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('isTestClass');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertFalse($result);
-  }
-
-  /**
    * Tests findDataProviders with other doc comment tags.
    */
   public function testFindDataProvidersWithOtherDocTags(): void {
@@ -557,6 +454,22 @@ PHP;
   #[DataProviderExternal(DataProviderPrefixSniffFunctionalTest::class, 'dataProviderRename')]
   public function testRename(string $code, string $expected): void {
     $this->assertSame("<?php\n" . $expected . "\n", $this->fixCode("<?php\n" . $code . "\n"));
+  }
+
+  /**
+   * Tests that a class is checked by its name or the name of its parent.
+   *
+   * @param string $header
+   *   The class header.
+   * @param bool $is_checked
+   *   Whether the sniff checks the class.
+   */
+  #[DataProvider('dataProviderProcessChecksTestClass')]
+  public function testProcessChecksTestClass(string $header, bool $is_checked): void {
+    $file = $this->processCode("<?php\n" . $header . " {\n  public static function providerOther() {}\n  /** @dataProvider providerOther */\n  public function testLogin(\$data) {}\n}\n");
+
+    $expected = $is_checked ? ['Data provider method "providerOther" should start with prefix "dataProvider", suggested name: "dataProviderOther"'] : [];
+    $this->assertSame($expected, $this->getErrorMessages($file));
   }
 
 }

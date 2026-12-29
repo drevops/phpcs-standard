@@ -221,90 +221,6 @@ PHP;
   }
 
   /**
-   * Tests isTestClass with test class.
-   */
-  public function testIsTestClassWithTestClass(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  public function testSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $class_ptr = $this->findClassToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('isTestClass');
-
-    $result = $method->invoke($this->sniff, $file, $class_ptr);
-    $this->assertTrue($result);
-  }
-
-  /**
-   * Tests isTestClass with non-test class.
-   */
-  public function testIsTestClassWithNonTestClass(): void {
-    $code = <<<'PHP'
-<?php
-class MyClass {
-  public function doSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $class_ptr = $this->findClassToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('isTestClass');
-
-    $result = $method->invoke($this->sniff, $file, $class_ptr);
-    $this->assertFalse($result);
-  }
-
-  /**
-   * Tests isTestClass with class extending TestCase.
-   */
-  public function testIsTestClassWithExtendsTestCase(): void {
-    $code = <<<'PHP'
-<?php
-class MyFeature extends TestCase {
-  public function testSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $class_ptr = $this->findClassToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('isTestClass');
-
-    $result = $method->invoke($this->sniff, $file, $class_ptr);
-    $this->assertTrue($result);
-  }
-
-  /**
-   * Tests isTestClass with class extending non-TestCase.
-   */
-  public function testIsTestClassWithExtendsNonTestCase(): void {
-    $code = <<<'PHP'
-<?php
-class MyClass extends BaseClass {
-  public function testSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $class_ptr = $this->findClassToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('isTestClass');
-
-    $result = $method->invoke($this->sniff, $file, $class_ptr);
-    $this->assertFalse($result);
-  }
-
-  /**
    * Tests providerPosition property default value.
    */
   public function testProviderPositionDefaultValue(): void {
@@ -432,6 +348,22 @@ PHP,
         [],
       ],
     ];
+  }
+
+  /**
+   * Tests that a class is checked by its name or the name of its parent.
+   *
+   * @param string $header
+   *   The class header.
+   * @param bool $is_checked
+   *   Whether the sniff checks the class.
+   */
+  #[DataProvider('dataProviderProcessChecksTestClass')]
+  public function testProcessChecksTestClass(string $header, bool $is_checked): void {
+    $file = $this->processCode("<?php\n" . $header . " {\n  public static function providerOther() {}\n  /** @dataProvider providerOther */\n  public function testLogin(\$data) {}\n}\n");
+
+    $expected = $is_checked ? ['Data provider method "providerOther" (line 3) appears before test method "testLogin" (line 5). Providers should be defined after their test methods'] : [];
+    $this->assertSame($expected, $this->getErrorMessages($file));
   }
 
 }

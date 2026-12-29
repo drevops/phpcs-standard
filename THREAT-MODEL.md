@@ -31,7 +31,7 @@ This project is a PHP_CodeSniffer standard that Composer installs as a developme
 
 ## Surfaces
 ### S1 Ancestor resolution
-- paths: `src/DrevOps/Helpers/**`, except `src/DrevOps/Helpers/DataProviderFinder.php`
+- paths: `src/DrevOps/Helpers/**`, except `src/DrevOps/Helpers/DataProviderFinder.php` and `src/DrevOps/Helpers/TestClassDetector.php`
 - reached by: P1, P4
 - input: class names and the `extends`, `implements` and `use` clauses of checked files, `*.info.yml` filenames and the `drupalRoot` property
 - invariants:
@@ -42,7 +42,7 @@ This project is a PHP_CodeSniffer standard that Composer installs as a developme
 - sinks: `file_get_contents()`, `scandir()`
 
 ### S2 Sniffs and fixers
-- paths: `src/DrevOps/Sniffs/**`, `src/DrevOps/Helpers/DataProviderFinder.php`, `src/DrevOps/ruleset.xml`
+- paths: `src/DrevOps/Sniffs/**`, `src/DrevOps/Helpers/DataProviderFinder.php`, `src/DrevOps/Helpers/TestClassDetector.php`, `src/DrevOps/ruleset.xml`
 - reached by: P1, P4
 - input: the tokens and comments of checked files, and the sniff properties
 - invariants:

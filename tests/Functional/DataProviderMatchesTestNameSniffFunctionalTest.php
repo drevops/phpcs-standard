@@ -110,4 +110,25 @@ class DataProviderMatchesTestNameSniffFunctionalTest extends FunctionalTestCase 
     );
   }
 
+  /**
+   * Tests that a class with a qualified parent name is checked.
+   */
+  public function testQualifiedParentName(): void {
+    $this->runPhpcs(
+      static::$fixtures . DIRECTORY_SEPARATOR . 'DataProviderQualifiedParent.php',
+      [
+        [
+          'message' => 'Data provider method "providerLoginOther" does not match test method "testLogin". Expected provider name to end with "Login"',
+          'source' => 'DrevOps.TestingPractices.DataProviderMatchesTestName.InvalidProviderName',
+          'fixable' => FALSE,
+        ],
+        [
+          'message' => 'Data provider method "providerLogoutOther" does not match test method "testLogout". Expected provider name to end with "Logout"',
+          'source' => 'DrevOps.TestingPractices.DataProviderMatchesTestName.InvalidProviderName',
+          'fixable' => FALSE,
+        ],
+      ]
+    );
+  }
+
 }

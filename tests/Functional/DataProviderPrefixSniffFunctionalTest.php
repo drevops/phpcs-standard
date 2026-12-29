@@ -148,4 +148,25 @@ class DataProviderPrefixSniffFunctionalTest extends FunctionalTestCase {
     ]);
   }
 
+  /**
+   * Tests that a class with a qualified parent name is checked.
+   */
+  public function testQualifiedParentName(): void {
+    $this->runPhpcs(
+      static::$fixtures . DIRECTORY_SEPARATOR . 'DataProviderQualifiedParent.php',
+      [
+        [
+          'message' => 'Data provider method "providerLoginOther" should start with prefix "dataProvider", suggested name: "dataProviderLoginOther"',
+          'source' => 'DrevOps.TestingPractices.DataProviderPrefix.InvalidPrefix',
+          'fixable' => TRUE,
+        ],
+        [
+          'message' => 'Data provider method "providerLogoutOther" should start with prefix "dataProvider", suggested name: "dataProviderLogoutOther"',
+          'source' => 'DrevOps.TestingPractices.DataProviderPrefix.InvalidPrefix',
+          'fixable' => TRUE,
+        ],
+      ]
+    );
+  }
+
 }
