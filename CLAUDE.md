@@ -234,6 +234,9 @@ The fixer renames the parameter in the signature, in the body, in the `@param` t
   - `call_user_func()` and the other functions and methods that forward arguments
   - A call that gets the function as a callable
   - A call inside a string
+  - A call on `$this`, `self`, `static` or `parent` in a closure or an arrow function, because `Closure::bind()` can change the object and the scope
+  - A call of a method that a trait use in the file gives an alias or another visibility
+  - A call of a private method from a class that does not have it
 - A call on `$this` or `static` is unknown when a descendant in the file overrides the method. Overrides in other files don't count.
 - A call with an unpacked array is unsafe when the file has the old name in a string or in an argument of another function.
 - A variadic parameter keeps the names of the arguments it collects. Its own rename changes no arguments, and a function that has one is also checked for the new name.
@@ -289,7 +292,7 @@ Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 This project uses **2 complementary testing approaches**:
 
-#### 1. Unit Tests (877 tests, 1031 assertions, 100% coverage)
+#### 1. Unit Tests (891 tests, 1055 assertions, 100% coverage)
 
 Tests are organized by class hierarchy:
 
@@ -383,7 +386,7 @@ Tests include:
 - `runPhpcbf()` fixes a copy that keeps the `.php` extension, because PHPCS 3 skips files without a known extension
 
 **Coverage:**
-- Line coverage: 100% (1088/1088 lines covered)
+- Line coverage: 100% (1103/1103 lines covered)
 - Reports: `.logs/.coverage-html/index.html` and `.logs/cobertura.xml`
 
 ### Code Quality Tools

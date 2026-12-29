@@ -104,7 +104,7 @@ A violation is reported without an auto-fix in these cases:
 - The new name is reserved, already used by another variable in the scope or also the new name of another variable in the scope.
 - The scope can reach the variable by name with `global`, `compact()`, `extract()`, `get_defined_vars()` or a variable variable such as `$$name`.
 - An expression inside a string could refer to a static property or to literal text.
-- A call in the file passes the parameter by name, and the sniff can't tell which function it reaches. Examples are `$order->process(orderId: 1)`, a closure called through a variable, `call_user_func()` and a method that a child class in the file overrides.
+- A call in the file passes the parameter by name, and the sniff can't tell which function it reaches. Examples are `$order->process(orderId: 1)`, a closure called through a variable, `$this->process(orderId: 1)` inside a closure, `call_user_func()` and a method that a child class in the file overrides.
 - A call in the file could pass the old name through an unpacked array, such as `processOrder(...['orderId' => 1])`.
 - A call in the file already passes the new name, and the rename would make it fail or change its result.
 
