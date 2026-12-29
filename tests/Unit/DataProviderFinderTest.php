@@ -88,6 +88,39 @@ class DataProviderFinderTest extends UnitTestCase {
   }
 
   /**
+   * Tests that an attribute with an unknown name is found.
+   *
+   * @param string $attribute
+   *   The code before the method.
+   * @param bool $expected
+   *   Whether the name of a provider is unknown.
+   */
+  #[DataProvider('dataProviderHasUnknownName')]
+  public function testHasUnknownName(string $attribute, bool $expected): void {
+    $file = $this->processCode("<?php\nclass MyTest {\n" . $attribute . "\npublic function testTarget() {}\n}\n");
+
+    $this->assertSame($expected, (new DataProviderFinder())->hasUnknownName($file, $this->findFunctionToken($file)));
+  }
+
+  public static function dataProviderHasUnknownName(): array {
+    return [
+      'no attribute' => ['', FALSE],
+      'annotation' => ['/** @dataProvider own */', FALSE],
+      'string' => ["#[DataProvider('own')]", FALSE],
+      'named argument' => ["#[DataProvider(methodName: 'own')]", FALSE],
+      'constant' => ['#[DataProvider(self::NAME)]', TRUE],
+      'constant after a string' => ["#[DataProvider('own'), DataProvider(self::NAME)]", TRUE],
+      'named constant' => ['#[DataProvider(methodName: self::NAME)]', TRUE],
+      'expression' => ["#[DataProvider('own' . 'name')]", TRUE],
+      'heredoc' => ["#[DataProvider(<<<A\nown\nA)]", TRUE],
+      'escape sequence' => ['#[DataProvider("\x6fwn")]', TRUE],
+      'no arguments' => ['#[DataProvider()]', TRUE],
+      'attribute of another package' => ['#[\Acme\DataProvider(self::NAME)]', FALSE],
+      'another attribute' => ['#[Group(self::NAME)]', FALSE],
+    ];
+  }
+
+  /**
    * Tests that names are keyed by the token that holds them.
    */
   public function testFindKeys(): void {

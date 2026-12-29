@@ -39,6 +39,47 @@ final class DataProviderFinder {
    *   method names the provider more than once.
    */
   public function find(File $phpcs_file, int $function_ptr): array {
+    return array_filter($this->readHeader($phpcs_file, $function_ptr), static fn(?string $name): bool => $name !== NULL && !str_contains($name, '::'));
+  }
+
+  /**
+   * Checks if an attribute of a method names a provider in an unknown way.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $function_ptr
+   *   The position of the function token.
+   *
+   * @return bool
+   *   TRUE if the argument of a 'DataProvider' attribute is missing, is not a
+   *   single string literal or can contain an escape sequence.
+   */
+  public function hasUnknownName(File $phpcs_file, int $function_ptr): bool {
+    $tokens = $phpcs_file->getTokens();
+
+    foreach ($this->readHeader($phpcs_file, $function_ptr) as $ptr => $name) {
+      if ($name === NULL || ($tokens[$ptr]['code'] === T_CONSTANT_ENCAPSED_STRING && str_contains($name, '\\'))) {
+        return TRUE;
+      }
+    }
+
+    return FALSE;
+  }
+
+  /**
+   * Reads the provider names in the docblock and the attributes of a method.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $function_ptr
+   *   The position of the function token.
+   *
+   * @return array<int, string|null>
+   *   Names in source order, including external ones, keyed by the position of
+   *   the token that holds the name. NULL, keyed by the position of the opening
+   *   parenthesis, for an attribute without a readable name.
+   */
+  protected function readHeader(File $phpcs_file, int $function_ptr): array {
     $tokens = $phpcs_file->getTokens();
     $providers = [];
     $has_docblock = FALSE;
@@ -65,7 +106,7 @@ final class DataProviderFinder {
 
     ksort($providers);
 
-    return array_filter($providers, static fn(string $name): bool => !str_contains($name, '::'));
+    return $providers;
   }
 
   /**
@@ -110,8 +151,10 @@ final class DataProviderFinder {
    * @param int $closer
    *   The position of the attribute closer.
    *
-   * @return array<int, string>
-   *   Names keyed by the position of the token that holds the name.
+   * @return array<int, string|null>
+   *   Names keyed by the position of the token that holds the name. NULL,
+   *   keyed by the position of the opening parenthesis, for an attribute
+   *   without a readable name.
    */
   protected function readAttributes(File $phpcs_file, int $opener, int $closer): array {
     $tokens = $phpcs_file->getTokens();
@@ -129,10 +172,10 @@ final class DataProviderFinder {
       }
       elseif ($token['code'] === T_OPEN_PARENTHESIS) {
         $arguments_closer = $token['parenthesis_closer'] ?? $closer;
-        $name_ptr = $this->isDataProvider($attribute) ? $this->findNameArgument($phpcs_file, $ptr, $arguments_closer) : NULL;
 
-        if ($name_ptr !== NULL) {
-          $names[$name_ptr] = trim($tokens[$name_ptr]['content'], '\'"');
+        if ($this->isDataProvider($attribute)) {
+          $name_ptr = $this->findNameArgument($phpcs_file, $ptr, $arguments_closer);
+          $names[$name_ptr ?? $ptr] = $name_ptr === NULL ? NULL : trim($tokens[$name_ptr]['content'], '\'"');
         }
 
         $ptr = $arguments_closer;

@@ -76,10 +76,10 @@ PHP;
     $result = $method->invoke($this->sniff, $file);
     $this->assertIsArray($result);
 
-    $this->assertArrayHasKey('providerTestData', $result);
-    $this->assertArrayHasKey('anotherProvider', $result);
-    $this->assertEquals(TRUE, $result['providerTestData']);
-    $this->assertEquals(TRUE, $result['anotherProvider']);
+    $this->assertSame([
+      $this->findTokenByCode($file, T_DOC_COMMENT_STRING) => 'providerTestData',
+      $this->findTokenByCode($file, T_DOC_COMMENT_STRING, 2) => 'anotherProvider',
+    ], $result);
   }
 
   /**
@@ -109,8 +109,7 @@ PHP;
     $result = $method->invoke($this->sniff, $file);
     $this->assertIsArray($result);
 
-    $this->assertArrayNotHasKey('ExternalClass::providerData', $result);
-    $this->assertArrayHasKey('localProvider', $result);
+    $this->assertSame(['localProvider'], array_values($result));
   }
 
   /**
@@ -454,6 +453,64 @@ PHP;
   #[DataProviderExternal(DataProviderPrefixSniffFunctionalTest::class, 'dataProviderRename')]
   public function testRename(string $code, string $expected): void {
     $this->assertSame("<?php\n" . $expected . "\n", $this->fixCode("<?php\n" . $code . "\n"));
+  }
+
+  /**
+   * Tests that a provider without a safe rename is reported as not fixable.
+   *
+   * @param string $code
+   *   The code with 1 violation.
+   */
+  #[DataProviderExternal(DataProviderPrefixSniffFunctionalTest::class, 'dataProviderUnsafeRename')]
+  public function testUnsafeRename(string $code): void {
+    $file = $this->processCode("<?php\n" . $code . "\n");
+
+    $this->assertSame(['Data provider method "provideUser" should start with prefix "dataProvider", suggested name: "dataProviderUser"'], $this->getErrorMessages($file));
+    $this->assertSame(0, $file->getFixableCount());
+  }
+
+  /**
+   * Tests which methods count as data providers.
+   *
+   * @param string $code
+   *   The code of a class body with the method 'provideUser'.
+   * @param bool $is_provider
+   *   Whether the sniff reports the method.
+   */
+  #[DataProvider('dataProviderProcessFindsProvider')]
+  public function testProcessFindsProvider(string $code, bool $is_provider): void {
+    $file = $this->processCode("<?php\nclass ATest {\n" . $code . "\npublic static function provideUser() {}\n}\n");
+
+    $expected = $is_provider ? ['Data provider method "provideUser" should start with prefix "dataProvider", suggested name: "dataProviderUser"'] : [];
+    $this->assertSame($expected, $this->getErrorMessages($file));
+  }
+
+  public static function dataProviderProcessFindsProvider(): array {
+    $test = ' public function testUser($user) {}';
+
+    return [
+      'annotation' => ['/** @dataProvider provideUser */' . $test, TRUE],
+      'attribute' => ["#[DataProvider('provideUser')]" . $test, TRUE],
+      'annotation and attribute' => ["/** @dataProvider provideUser */ #[DataProvider('provideUser')]" . $test, TRUE],
+      'annotation and attribute of another provider' => ["/** @dataProvider provideUser */ #[DataProvider('dataProviderOther')]" . $test, TRUE],
+      'annotation before a comment and an attribute' => ["/** @dataProvider provideUser */\n// Comment.\n#[Group('smoke')]\nfinal" . $test, TRUE],
+      'annotation of a method without the test prefix' => ['/** @dataProvider provideUser */ public function user($user) {}', TRUE],
+      'annotation of a nested method' => ['public function f() { return new class { /** @dataProvider provideUser */' . $test . ' }; }', TRUE],
+      'annotation in the last of 2 docblocks' => ['/** Text. */ /** @dataProvider provideUser */' . $test, TRUE],
+      'annotation in the first of 2 docblocks' => ['/** @dataProvider provideUser */ /** Text. */' . $test, FALSE],
+      'annotation of a property' => ['/** @dataProvider provideUser */ public $user;', FALSE],
+      'annotation of a constant' => ['/** @dataProvider provideUser */ const USER = 1;', FALSE],
+      'annotation in a method body' => ['public function f() { /** @dataProvider provideUser */ return 1; }', FALSE],
+      'annotation of a closure' => ['public function f() { return /** @dataProvider provideUser */ function () {}; }', FALSE],
+      'annotation without a declaration' => ['/** @dataProvider provideUser */ use ATrait;', FALSE],
+      'annotation in another letter case' => ['/** @dataProvider PROVIDEUSER */' . $test, FALSE],
+      'attribute in another letter case' => ["#[DataProvider('PROVIDEUSER')]" . $test, FALSE],
+      'external annotation' => ['/** @dataProvider External::provideUser */' . $test, FALSE],
+      'external attribute' => ["#[DataProviderExternal(External::class, 'provideUser')]" . $test, FALSE],
+      'attribute of another package' => ['#[\Acme\DataProvider(\'provideUser\')]' . $test, FALSE],
+      'attribute with an expression' => ["#[DataProvider('provide' . 'User')]" . $test, FALSE],
+      'attribute with a constant' => ['#[DataProvider(self::USER)]' . $test, FALSE],
+    ];
   }
 
   /**

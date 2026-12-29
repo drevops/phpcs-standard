@@ -251,10 +251,11 @@ The fixer renames the parameter in the signature, in the body, in the `@param` t
 
 #### DataProviderFinder
 
-Returns the names of the data providers of a method, keyed by the position of the token that holds each name, in source order. `DataProviderMatchesTestName` and `DataProviderOrder` use it:
+Returns the names of the data providers of a method, keyed by the position of the token that holds each name, in source order. The 3 data provider sniffs use it:
 - Walks back from the `function` token over modifiers, comments, attributes and docblocks, and stops at any other token, so a docblock or an attribute of another member never counts. Only the last docblock counts, as in PHP.
 - Reads every `@dataProvider` tag and every `DataProvider` attribute, including several attributes in 1 group. A short or qualified attribute name matches on its last segment, without resolving imports. A fully qualified name must be PHPUnit's class.
 - Skips external providers (`ClassName::methodName`) and attribute arguments that aren't a single string literal.
+- `hasUnknownName()` checks if a method has a `DataProvider` attribute that has such an argument, has no argument or has a backslash in the string.
 - Repeats a name that the method gives more than once. Callers remove duplicates.
 
 #### TestClassDetector
@@ -268,12 +269,14 @@ Decides whether the 3 data provider sniffs check a class. `isTestClass()` takes 
 #### DataProviderPrefixSniff
 
 Enforces that a data provider name starts with `$prefix` (default: `dataProvider`). Error code: `DrevOps.TestingPractices.DataProviderPrefix.InvalidPrefix`.
-- Checks only the methods named in a `@dataProvider` annotation in the file, so a provider named only in a `#[DataProvider]` attribute is skipped.
-- `findRenames()` collects the declaration, the annotations, the attributes and the calls on `$this`, `self` and `static` in the class. The fixer applies them as 1 changeset.
+- `findDataProviders()` collects the names that `DataProviderFinder` returns for every function, keyed by token position. The cache belongs to 1 token stream (file, fixer loop, token count), because a fix moves the tokens.
+- The report compares names exactly. The rename ignores letter case, as PHP does for method names.
+- `findRenames()` collects the declaration, the annotations, the attributes and the calls on `$this`, `self` and `static` in the class. The fixer applies them as 1 changeset. A string counts as an attribute name only at a position that the finder returned, so the lookup and the rename always agree.
 - `findRenames()` returns `NULL` in the following cases, and the sniff then calls `addError()` instead of `addFixableError()`:
   - Another method in the class has the new name or would get it.
   - Another class in the file names the provider without declaring it.
-  - The class refers to the provider in any other way.
+  - A class in the file refers to the provider in any other way, such as `ATest::provideUser()`, a callable array, `#[DataProviderExternal]` or an annotation with more than the name.
+  - `DataProviderFinder::hasUnknownName()` returns `TRUE` for a method in the file.
 
 #### DataProviderMatchesTestNameSniff
 
@@ -299,7 +302,7 @@ Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 This project uses **2 complementary testing approaches**:
 
-#### 1. Unit Tests (1193 tests, 1502 assertions, 100% coverage)
+#### 1. Unit Tests (1275 tests, 1597 assertions, 100% coverage)
 
 Tests are organized by class hierarchy:
 
@@ -381,7 +384,7 @@ Tests include:
 - `tests/Fixtures/CommentVariableNaming.php` - Variable names in comments before their uses
 - `tests/Fixtures/ParameterDocblockMismatch.php` - Parameters with `@param` tags to fix
 - `tests/Fixtures/AttributedProperties.php` and `tests/Fixtures/AttributedPropertiesComplex.php` - Properties with attributes
-- `tests/Fixtures/DataProvider*.php` - Valid and invalid files for each data provider sniff. `DataProviderLookup.php` has every form that names a provider and is checked by both sniffs that use `DataProviderFinder`. `DataProviderQualifiedParent.php` has classes with a qualified and a fully qualified parent name and is checked by all 3 sniffs
+- `tests/Fixtures/DataProvider*.php` - Valid and invalid files for each data provider sniff. `DataProviderLookup.php` has every form that names a provider and is checked by the match and order sniffs. `DataProviderPrefixForms.php` has the forms for the prefix sniff. `DataProviderQualifiedParent.php` has classes with a qualified and a fully qualified parent name and is checked by all 3 sniffs
 - `tests/Fixtures/InheritedParameters.php` - Same-file ancestors: interfaces, abstract classes, renamed and extra parameters
 - `tests/Fixtures/InheritedParametersCrossFile.php` - Ancestors in other files, a PHPCS interface, internal classes, an enum, an anonymous class and an unresolved parent
 - `tests/Fixtures/Inheritance/` - One ancestor per file, autoloaded through the `autoload-dev` PSR-4 mapping so Composer can locate them
@@ -393,7 +396,7 @@ Tests include:
 - `runPhpcbf()` fixes a copy that keeps the `.php` extension, because PHPCS 3 skips files without a known extension
 
 **Coverage:**
-- Line coverage: 100% (1331/1331 lines covered)
+- Line coverage: 100% (1325/1325 lines covered)
 - Reports: `.logs/.coverage-html/index.html` and `.logs/cobertura.xml`
 
 ### Code Quality Tools
