@@ -134,7 +134,7 @@ final class ParameterNamingSniff extends AbstractVariableNamingSniff {
    * @return int|false
    *   The position of the docblock open tag, or FALSE if not found.
    */
-  private function findFunctionDocblock(File $phpcs_file, int $function_ptr): int|false {
+  protected function findFunctionDocblock(File $phpcs_file, int $function_ptr): int|false {
     $tokens = $phpcs_file->getTokens();
 
     $skip_tokens = [
@@ -173,7 +173,7 @@ final class ParameterNamingSniff extends AbstractVariableNamingSniff {
    *
    * @codeCoverageIgnore
    */
-  private function fixDocblockParam(File $phpcs_file, int $stack_ptr, string $old_name, string $new_name): void {
+  protected function fixDocblockParam(File $phpcs_file, int $stack_ptr, string $old_name, string $new_name): void {
     $tokens = $phpcs_file->getTokens();
 
     $function_ptr = $this->findParameterListOwner($phpcs_file, $stack_ptr);

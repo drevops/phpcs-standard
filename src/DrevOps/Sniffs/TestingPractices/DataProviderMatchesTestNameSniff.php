@@ -29,7 +29,7 @@ class DataProviderMatchesTestNameSniff implements Sniff {
   /**
    * Error code for invalid provider name.
    */
-  private const string CODE_INVALID_PROVIDER_NAME = 'InvalidProviderName';
+  protected const string CODE_INVALID_PROVIDER_NAME = 'InvalidProviderName';
 
   /**
    * {@inheritdoc}
@@ -82,7 +82,7 @@ class DataProviderMatchesTestNameSniff implements Sniff {
    * @return bool
    *   TRUE if the method is a test method, FALSE otherwise.
    */
-  private function isTestMethod(string $method_name): bool {
+  protected function isTestMethod(string $method_name): bool {
     return preg_match('/^test[A-Z]/', $method_name) === 1;
   }
 
@@ -95,7 +95,7 @@ class DataProviderMatchesTestNameSniff implements Sniff {
    * @return string
    *   The test name without "test" prefix (e.g., "UserLogin").
    */
-  private function extractTestName(string $method_name): string {
+  protected function extractTestName(string $method_name): string {
     return substr($method_name, 4);
   }
 
@@ -109,7 +109,7 @@ class DataProviderMatchesTestNameSniff implements Sniff {
    *   The text with control characters, '#' and square brackets replaced by
    *   '?'. A method name contains none of them.
    */
-  private function toPrintable(string $text): string {
+  protected function toPrintable(string $text): string {
     return (string) preg_replace('/[\x00-\x1F\x7F#\[\]]|\xC2[\x80-\x9F]|(?<![\x80-\xFF])[\x80-\x9F]/', '?', $text);
   }
 
@@ -124,7 +124,7 @@ class DataProviderMatchesTestNameSniff implements Sniff {
    * @return bool
    *   TRUE if provider ends with exact test name, FALSE otherwise.
    */
-  private function providerMatchesTest(string $provider_name, string $test_name): bool {
+  protected function providerMatchesTest(string $provider_name, string $test_name): bool {
     return str_ends_with($provider_name, $test_name);
   }
 
