@@ -198,7 +198,9 @@ class DataProviderOrderSniff implements Sniff {
   }
 
   /**
-   * Validates that providers appear after their tests.
+   * Validates that providers appear in the configured position relative to
+   * their tests: after them when 'providerPosition' is 'after', or before
+   * them when it is 'before'.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
