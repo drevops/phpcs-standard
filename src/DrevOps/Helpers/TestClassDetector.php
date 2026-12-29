@@ -12,20 +12,20 @@ use PHP_CodeSniffer\Files\File;
 final class TestClassDetector {
 
   /**
-   * Checks if the nearest class at or before a position is a test class.
+   * Checks if a class, or the innermost named class around a token, is a test.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
    * @param int $ptr
-   *   The position of the class token or of a token after it.
+   *   The position of the class token or of a token in the class body.
    *
    * @return bool
    *   TRUE if the class name ends with 'Test' or 'TestCase', or the name of
    *   the parent class, as written, ends with 'TestCase'. Imports are not
-   *   resolved. FALSE for any other class, and without a class.
+   *   resolved. FALSE for any other class, and outside of a class.
    */
   public function isTestClass(File $phpcs_file, int $ptr): bool {
-    $class_ptr = $phpcs_file->findPrevious(T_CLASS, $ptr);
+    $class_ptr = $phpcs_file->getTokens()[$ptr]['code'] === T_CLASS ? $ptr : $phpcs_file->getCondition($ptr, T_CLASS, FALSE);
 
     if ($class_ptr === FALSE) {
       return FALSE;

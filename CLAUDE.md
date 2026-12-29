@@ -229,10 +229,11 @@ Returns the names of the data providers of a method, keyed by the position of th
 
 #### TestClassDetector
 
-Decides whether the 3 data provider sniffs check a class. `isTestClass()` takes the position of a class token or of a token after it, and checks the nearest class at or before that position:
+Decides whether the 3 data provider sniffs check a class. `isTestClass()` takes the position of a class token or of a token in a class body, and checks that class. In nested classes, it checks the innermost named class:
 - Returns `TRUE` when the class name ends with `Test` or `TestCase`, or when the parent name ends with `TestCase`.
 - Reads the parent name with `ClassLikeParser::readExtendedNames()`, so a short, qualified, fully qualified or relative name gives the same result on PHPCS 3 and 4.
 - Compares the parent name as written, without resolving imports.
+- Returns `FALSE` outside of a class, such as in a function or a trait that follows a test class.
 
 #### DataProviderPrefixSniff
 
@@ -268,7 +269,7 @@ Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 This project uses **2 complementary testing approaches**:
 
-#### 1. Unit Tests (719 tests, 805 assertions, 100% coverage)
+#### 1. Unit Tests (725 tests, 811 assertions, 100% coverage)
 
 Tests are organized by class hierarchy:
 
@@ -355,7 +356,7 @@ Tests include:
 - `runPhpcbf()` fixes a copy that keeps the `.php` extension, because PHPCS 3 skips files without a known extension
 
 **Coverage:**
-- Line coverage: 100% (819/819 lines covered)
+- Line coverage: 100% (817/817 lines covered)
 - Reports: `.logs/.coverage-html/index.html` and `.logs/cobertura.xml`
 
 ### Code Quality Tools

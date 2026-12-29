@@ -37,7 +37,7 @@ class TestClassDetectorTest extends UnitTestCase {
    * @param string $code
    *   The code to check.
    * @param bool $expected
-   *   Whether the nearest class is a test class.
+   *   Whether the enclosing class is a test class.
    */
   #[DataProvider('dataProviderIsTestClass')]
   public function testIsTestClass(string $code, bool $expected): void {
@@ -57,6 +57,12 @@ class TestClassDetectorTest extends UnitTestCase {
       'second class' => ['class LoginTest {} class Login extends Base { function target() {} }', FALSE],
       'second class with a qualified parent' => ['class Login {} class Logout extends \PHPUnit\Framework\TestCase { function target() {} }', TRUE],
       'class without a body' => ['class Login extends \PHPUnit\Framework\TestCase; function target() {}', FALSE],
+      'function after a class' => ['class LoginTest {} function target() {}', FALSE],
+      'function after a class with a qualified parent' => ['class Login extends \PHPUnit\Framework\TestCase {} function target() {}', FALSE],
+      'trait after a class' => ['class LoginTest {} trait LoginTrait { function target() {} }', FALSE],
+      'method after a nested class' => ['class LoginTest { function run() { class Login {} } function target() {} }', TRUE],
+      'method of a nested class' => ['class LoginTest { function run() { class Login { function target() {} } } }', FALSE],
+      'method of an anonymous class' => ['class LoginTest { function run() { new class { function target() {} }; } }', TRUE],
     ];
   }
 

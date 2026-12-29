@@ -214,12 +214,7 @@ class DataProviderPrefixSniff implements Sniff {
    *   leave a reference to the old name or duplicate another method.
    */
   private function findRenames(File $phpcs_file, int $name_ptr, string $old_name, string $new_name): ?array {
-    $class_ptr = $this->findClassLike($phpcs_file, $name_ptr);
-
-    if ($class_ptr === NULL) {
-      return NULL;
-    }
-
+    $class_ptr = $this->findClassLike($phpcs_file, $name_ptr) ?? 0;
     $renames = [];
     $declaring = [];
     $referencing = [];
