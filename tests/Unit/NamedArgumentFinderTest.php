@@ -71,7 +71,26 @@ class NamedArgumentFinderTest extends UnitTestCase {
 
       // Methods.
       'method called on this' => ['class A { function f($orderId) { $this->f(orderId: 1); $this?->F(orderId: 1); } }', 'class A { function f($order_id) { $this->f(order_id: 1); $this?->F(order_id: 1); } }'],
-      'method called on this in a closure' => ['class A { function f($orderId) { return fn() => $this->f(orderId: 1); } }', 'class A { function f($order_id) { return fn() => $this->f(order_id: 1); } }'],
+      'method called on this in a class in a closure' => [
+        '$a = function () { return new class { function f($orderId) { $this->f(orderId: 1); } }; };',
+        '$a = function () { return new class { function f($order_id) { $this->f(order_id: 1); } }; };',
+      ],
+      'method called on this next to a closure' => [
+        'class A { function f($orderId) { $a = fn() => 1; $b = function () {}; $this->f(orderId: 1); } }',
+        'class A { function f($order_id) { $a = fn() => 1; $b = function () {}; $this->f(order_id: 1); } }',
+      ],
+      'public method called on the class name in a closure' => [
+        'class A { static function f($orderId) { return fn() => A::f(orderId: 1); } }',
+        'class A { static function f($order_id) { return fn() => A::f(order_id: 1); } }',
+      ],
+      'protected static method called by a child class' => [
+        'class A { protected static function f($orderId) {} } class B extends A { static function g() { A::f(orderId: 1); } }',
+        'class A { protected static function f($order_id) {} } class B extends A { static function g() { A::f(order_id: 1); } }',
+      ],
+      'private method of a trait called by its user' => [
+        'trait T { private static function f($orderId) {} } class A { use T; static function g() { self::f(orderId: 1); } }',
+        'trait T { private static function f($order_id) {} } class A { use T; static function g() { self::f(order_id: 1); } }',
+      ],
       'method called on self' => ['class A { function f($orderId) { self::f(orderId: 1); } }', 'class A { function f($order_id) { self::f(order_id: 1); } }'],
       'method called on static' => ['class A { static function f($orderId) { static::f(orderId: 1); } }', 'class A { static function f($order_id) { static::f(order_id: 1); } }'],
       'method called on the class name' => ['class A { static function f($orderId) {} } a::f(orderId: 1); \A::f(orderId: 1);', 'class A { static function f($order_id) {} } a::f(order_id: 1); \A::f(order_id: 1);'],
@@ -216,6 +235,9 @@ class NamedArgumentFinderTest extends UnitTestCase {
       'class that extends itself' => ['class A { static function f($orderId) {} } class B extends B {} B::f(orderId: 1);'],
       'private method of a parent class' => ['class A { private function f($orderId) {} } class B extends A { function g() { $this->f(orderId: 1); } }'],
       'private static method called outside of the class' => ['class A { private static function f($orderId) {} static function __callStatic($name, $arguments) {} } A::f(orderId: 1);'],
+      'private static method called by a child class' => ['class A { private static function f($orderId) {} static function __callStatic($name, $arguments) {} } class B extends A { static function g() { A::f(orderId: 1); } }'],
+      'private method called on the class name by a child class' => ['class A { private function f($orderId) {} static function __callStatic($name, $arguments) {} } class B extends A { function g() { A::f(orderId: 1); } }'],
+      'private method of a trait called by a child class of its user' => ['trait T { private function f($orderId) {} } class A { use T; function __call($name, $arguments) {} } class B extends A { function g() { $this->f(orderId: 1); } }'],
       'method called statically outside of the class' => ['class A { function f($orderId) {} static function __callStatic($name, $arguments) {} } A::f(orderId: 1);'],
       'method called statically in a static method' => ['class A { function f($orderId) {} static function g() { self::f(orderId: 1); } static function __callStatic($name, $arguments) {} }'],
 

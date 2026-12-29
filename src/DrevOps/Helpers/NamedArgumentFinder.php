@@ -869,7 +869,10 @@ final class NamedArgumentFinder {
         return NULL;
       }
 
-      $declaring_ptrs = array_merge($declaring_ptrs, $results[$ancestor_ptr]);
+      // Only the class that uses a trait gets its private methods.
+      $is_trait = $phpcs_file->getTokens()[$ancestor_ptr]['code'] === T_TRAIT;
+      $inherited_ptrs = array_filter($results[$ancestor_ptr], static fn(int $ptr): bool => $is_trait || $phpcs_file->getMethodProperties($methods[$ptr])['scope'] !== 'private');
+      $declaring_ptrs = array_merge($declaring_ptrs, $inherited_ptrs);
     }
 
     return array_values(array_unique($declaring_ptrs));
@@ -949,6 +952,11 @@ final class NamedArgumentFinder {
     $class_ptr = (int) array_key_last($tokens[$method_ptr]['conditions']);
     $caller_ptr = $this->findEnclosingClass($phpcs_file, $ptr);
     $is_related = $caller_ptr !== NULL && ($caller_ptr === $class_ptr || $this->isDescendant($caller_ptr, $class_ptr));
+
+    if ($is_related && $method['scope'] === 'private') {
+      $methods = $this->methods[strtolower((string) $phpcs_file->getDeclarationName($method_ptr))];
+      $is_related = in_array($class_ptr, $this->findDeclaringClasses($phpcs_file, $caller_ptr, $methods) ?? [], TRUE);
+    }
 
     if ($method['is_static']) {
       return $is_related || $method['scope'] === 'public';
