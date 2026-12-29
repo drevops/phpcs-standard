@@ -193,6 +193,8 @@ class NamedArgumentFinderTest extends UnitTestCase {
       'positional call in a string' => ['class A { function f($orderId) { return "{$this->f(1, $a[0])} {$this->f("a:")} {$this->f()}"; } }', 'class A { function f($order_id) { return "{$this->f(1, $a[0])} {$this->f("a:")} {$this->f()}"; } }'],
       'call of another function in a string' => ['class A { function f($orderId) { return "{$this->g(id: 1, ...$a)} orderly"; } }', 'class A { function f($order_id) { return "{$this->g(id: 1, ...$a)} orderly"; } }'],
       'new name for an unknown function' => ['class A { function f($orderId) {} } $a->f(order_id: 1);', 'class A { function f($order_id) {} } $a->f(order_id: 1);'],
+      'closure in an array that unpacks another array' => ['$a = array(...$b, 1 => fn($orderId) => 1);', '$a = array(...$b, 1 => fn($order_id) => 1);'],
+      'call_user_func_array() without arguments' => ['function f($orderId) {} call_user_func_array();', 'function f($order_id) {} call_user_func_array();'],
       'closure passed to a call in an unpacked argument' => [
         'g(...array_map(function ($orderId) { return $orderId; }, $a));',
         'g(...array_map(function ($order_id) { return $order_id; }, $a));',
@@ -225,6 +227,7 @@ class NamedArgumentFinderTest extends UnitTestCase {
         'class A { function __construct($orderId) {} } class C extends B { function __construct($a) { parent::__construct(...$a); new parent(...$a); } }',
         'class A { function __construct($order_id) {} } class C extends B { function __construct($a) { parent::__construct(...$a); new parent(...$a); } }',
       ],
+      'callable name after an unpacked array in a nested call' => ['function f($orderId) {} g(...h(...[2], b: "f"), ...$a);', 'function f($order_id) {} g(...h(...[2], b: "f"), ...$a);'],
       'new in the text of a string' => [
         'class A { function __construct($orderId) {} function f() { return "new {$this->g($this->h())} new {$this->g()} (new)"; } }',
         'class A { function __construct($order_id) {} function f() { return "new {$this->g($this->h())} new {$this->g()} (new)"; } }',
@@ -367,6 +370,9 @@ class NamedArgumentFinderTest extends UnitTestCase {
       'unpacked variable for a method of another object' => ['class A { function f($orderId) {} } $a->f(...$b);'],
       'unpacked array for a passed function' => ['function f($orderId) {} array_map("f", ...$a);'],
       'unpacked array that contains a closure' => ['g(...[fn($orderId) => 1, ...$a]);'],
+      'unpacked array next to a closure for a name in a string' => ['"f$a"(...$b, c: fn($orderId) => 1);'],
+      'unpacked array for an anonymous class' => ['new class(...$a) { function __construct($orderId) {} };'],
+      'closure for an anonymous class in a nested call' => ['g(new class(fn($orderId) => 1) {}, orderId: 1);'],
       'unpacked array that contains a closure in parentheses' => ['g(...array("a" => (fn($orderId) => 1)));'],
       'unpacked array with the name and a closure in a nested call' => ['g(...array_merge([fn($orderId) => 1], ["orderId" => 1]));'],
       'unpacked array with the name and a callable in a nested call' => ['function f($orderId) {} g(...array_merge(["f"], ["orderId" => 1]));'],
@@ -403,7 +409,7 @@ class NamedArgumentFinderTest extends UnitTestCase {
       'call with 2 closing parentheses' => ['function f($orderId) {} f(orderId: 1));'],
       'call with an array that is not closed' => ['function f($orderId) {} f(...[1, 2);'],
       'unpacked array without a closing parenthesis' => ['function f($orderId) {} f(...$a;'],
-      'call_user_func_array() without arguments' => ['function f($orderId) {} call_user_func_array('],
+      'call_user_func_array() that is not finished' => ['function f($orderId) {} call_user_func_array('],
       'argument name outside of parentheses' => ['function f($orderId) {} $a = [1, orderId: 1];'],
       'attribute without a closing bracket' => ['function f($orderId) {} #[A(orderId: 1) function g() {}'],
       'attribute without a closing parenthesis' => ['function f($orderId) {} #[A(orderId: 1] function g() {}'],
@@ -411,6 +417,7 @@ class NamedArgumentFinderTest extends UnitTestCase {
       'string without a closing quote' => ["function f(\$orderId) {} \$a = 'b; f(orderId: 1);"],
       'heredoc without a closing marker' => ["function f(\$orderId) {} \$a = <<<TXT\n{\$b->f(orderId: 1"],
       'block without a closing brace' => ['function f($orderId) {} if ($a) { f(orderId: 1);'],
+      'call with a bracket that is not opened' => ['function f($orderId) {} f(orderId: 1]);'],
       'brace without a block' => ['function f($orderId) {} } f(orderId: 1);'],
     ];
   }

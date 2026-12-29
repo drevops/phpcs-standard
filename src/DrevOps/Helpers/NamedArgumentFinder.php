@@ -31,6 +31,21 @@ final class NamedArgumentFinder {
   protected const array REFERENCE_TOKENS = [...ClassLikeParser::NAME_TOKENS, T_SELF, T_STATIC, T_PARENT];
 
   /**
+   * Tokens before the opening parenthesis of a call.
+   */
+  protected const array CALLEE_TOKENS = [
+    ...self::REFERENCE_TOKENS,
+    T_VARIABLE,
+    T_CONSTANT_ENCAPSED_STRING,
+    T_DOUBLE_QUOTED_STRING,
+    T_CLOSE_PARENTHESIS,
+    T_CLOSE_SHORT_ARRAY,
+    T_CLOSE_SQUARE_BRACKET,
+    T_CLOSE_CURLY_BRACKET,
+    T_ANON_CLASS,
+  ];
+
+  /**
    * Functions that pass their named arguments to a callable.
    */
   protected const array FORWARDING_FUNCTIONS = [
@@ -93,6 +108,11 @@ final class NamedArgumentFinder {
   protected array $unpackingCalls = [];
 
   /**
+   * Whether the brackets and the strings of the file are complete.
+   */
+  protected bool $isReadable = TRUE;
+
+  /**
    * Whether the file can pass a name in a call that is not in the tokens.
    */
   protected bool $hasHiddenCalls = FALSE;
@@ -105,11 +125,11 @@ final class NamedArgumentFinder {
   protected array $words = [];
 
   /**
-   * Strings with an interpolated expression that has parentheses.
+   * Interpolated expressions of the strings that have parentheses.
    *
    * @var list<string>
    */
-  protected array $interpolatedStrings = [];
+  protected array $interpolatedExpressions = [];
 
   /**
    * Positions of the tokens in attributes, without their arguments, as keys.
@@ -224,11 +244,20 @@ final class NamedArgumentFinder {
   protected array $detachedMethods = [];
 
   /**
-   * Callables that a call gets as arguments, keyed by opening parenthesis.
+   * Callables in the arguments of a call, keyed by opening parenthesis.
    *
-   * @var array<int, array<string, true>>
+   * The value of a name is FALSE when only nested calls get the callable.
+   *
+   * @var array<int, array<string, bool>>
    */
   protected array $passedNames = [];
+
+  /**
+   * Opening parenthesis of the innermost call around a closure, keyed by it.
+   *
+   * @var array<int, int>
+   */
+  protected array $innermostCalls = [];
 
   /**
    * Constructs a NamedArgumentFinder.
@@ -267,6 +296,10 @@ final class NamedArgumentFinder {
     }
 
     $this->load($phpcs_file);
+
+    if (!$this->isReadable) {
+      return NULL;
+    }
 
     // A variadic parameter can collect an argument that has the new name.
     $names = $is_variadic ? [$old_name, $new_name] : [$old_name];
@@ -314,9 +347,7 @@ final class NamedArgumentFinder {
 
       // A call of an unknown function matters only when the file has a name
       // that the array can hold.
-      $is_unknown = $this->findReachedFunctions($phpcs_file, $opener) === NULL && !$this->isPassed($phpcs_file, $function_ptr, $opener);
-
-      if (!$is_unknown || $is_passed_elsewhere) {
+      if ($is_passed_elsewhere || !$this->isUnknown($phpcs_file, $function_ptr, $opener)) {
         return NULL;
       }
     }
@@ -339,11 +370,19 @@ final class NamedArgumentFinder {
     }
 
     $this->source = $source;
+    $this->isReadable = $this->hasCompleteTokens($phpcs_file);
+
+    if (!$this->isReadable) {
+      return;
+    }
+
+    $unpacking_openers = [];
+    $this->innermostCalls = [];
     $this->calls = [];
     $this->unpackingCalls = [];
     $this->hasHiddenCalls = FALSE;
     $this->words = [];
-    $this->interpolatedStrings = [];
+    $this->interpolatedExpressions = [];
     $this->attributes = [];
     $this->arrowFunctions = [];
     $this->aliases = [];
@@ -355,7 +394,7 @@ final class NamedArgumentFinder {
     $this->detachedMethods = [];
     $this->passedNames = [];
     $this->resolvedNames = [];
-    $this->contexts = array_keys(array_filter($phpcs_file->getTokens(), static fn(array $token): bool => $token['code'] === T_NAMESPACE || $token['code'] === T_USE));
+    $this->contexts = $this->findContexts($phpcs_file);
     $this->loadClasses($phpcs_file);
 
     foreach ($phpcs_file->getTokens() as $ptr => $token) {
@@ -367,10 +406,14 @@ final class NamedArgumentFinder {
         T_FN => $this->arrowFunctions[] = $ptr,
         T_AS => $this->loadAlias($phpcs_file, $ptr),
         T_FUNCTION => $this->loadFunction($phpcs_file, $ptr),
-        T_ELLIPSIS => $this->loadUnpackingCall($phpcs_file, $ptr),
+        T_ELLIPSIS => $unpacking_openers[] = array_key_last($token['nested_parenthesis'] ?? []),
         T_EVAL => $this->hasHiddenCalls = TRUE,
         default => in_array($token['code'], ClassLikeParser::NAME_TOKENS, TRUE) ? $this->loadName($phpcs_file, $ptr) : NULL,
       };
+    }
+
+    foreach (array_unique(array_filter($unpacking_openers)) as $opener) {
+      $this->loadUnpackingCall($phpcs_file, $opener);
     }
 
     if (isset($this->words['get_defined_vars'])) {
@@ -380,6 +423,72 @@ final class NamedArgumentFinder {
         $this->words[ltrim($variable['content'], '$')] = TRUE;
       }
     }
+  }
+
+  /**
+   * Checks if every bracket and string of a file has an end.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   *
+   * @return bool
+   *   FALSE for unfinished code, where the arguments of a call are unclear.
+   */
+  protected function hasCompleteTokens(File $phpcs_file): bool {
+    $tokens = $phpcs_file->getTokens();
+
+    // A string without an end takes the rest of the file.
+    if (in_array($tokens[array_key_last($tokens)]['code'], [T_DOUBLE_QUOTED_STRING, T_ENCAPSED_AND_WHITESPACE], TRUE)) {
+      return FALSE;
+    }
+
+    foreach ($tokens as $token) {
+      $key = match ($token['code']) {
+        T_OPEN_PARENTHESIS, T_CLOSE_PARENTHESIS => 'parenthesis_closer',
+        T_OPEN_SQUARE_BRACKET, T_CLOSE_SQUARE_BRACKET => 'bracket_closer',
+        T_OPEN_SHORT_ARRAY, T_CLOSE_SHORT_ARRAY => 'bracket_closer',
+        T_OPEN_CURLY_BRACKET, T_CLOSE_CURLY_BRACKET => 'bracket_closer',
+        T_ATTRIBUTE => 'attribute_closer',
+        T_PARAM_NAME => 'nested_parenthesis',
+        default => 'code',
+      };
+
+      if (!isset($token[$key])) {
+        return FALSE;
+      }
+    }
+
+    return TRUE;
+  }
+
+  /**
+   * Finds the namespaces and the imports.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   *
+   * @return list<int>
+   *   Positions of the T_NAMESPACE and T_USE tokens.
+   */
+  protected function findContexts(File $phpcs_file): array {
+    $contexts = [];
+
+    foreach ($phpcs_file->getTokens() as $ptr => $token) {
+      if ($token['code'] !== T_NAMESPACE && ($token['code'] !== T_USE || !$this->isUnconditional($phpcs_file, $ptr))) {
+        continue;
+      }
+
+      $next_ptr = (int) $phpcs_file->findNext(self::EMPTY_TOKENS, $ptr + 1, NULL, TRUE);
+      $next_code = $phpcs_file->getTokens()[$next_ptr]['code'];
+
+      // A closure has parentheses after 'use', and a relative name has a
+      // separator after 'namespace'.
+      if ($next_code !== T_OPEN_PARENTHESIS && $next_code !== T_NS_SEPARATOR) {
+        $contexts[] = $ptr;
+      }
+    }
+
+    return $contexts;
   }
 
   /**
@@ -419,7 +528,7 @@ final class NamedArgumentFinder {
   }
 
   /**
-   * Indexes the words of a string, and its text when it can hold a call.
+   * Indexes the words of a string, and its expressions that can hold a call.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
@@ -448,12 +557,37 @@ final class NamedArgumentFinder {
       $content .= $tokens[$i]['content'];
     }
 
-    $parts = preg_split('/\{\$|\$\{/', $content, 2) ?: [];
-
-    if (str_contains($parts[1] ?? '', '(')) {
-      $this->interpolatedStrings[] = $content;
-      $this->hasHiddenCalls = $this->hasHiddenCalls || str_contains($content, '...');
+    foreach ($this->readExpressions($content) as $expression) {
+      if (str_contains($expression, '(')) {
+        $this->interpolatedExpressions[] = $expression;
+        $this->hasHiddenCalls = $this->hasHiddenCalls || str_contains($expression, '...');
+      }
     }
+  }
+
+  /**
+   * Reads the interpolated expressions of a string.
+   *
+   * @param string $content
+   *   The content of the string.
+   *
+   * @return list<string>
+   *   The expressions with their braces. An expression with an unclear end,
+   *   such as one with a comment, takes the rest of the string.
+   */
+  protected function readExpressions(string $content): array {
+    $expressions = [];
+    $offset = 0;
+
+    while (preg_match('/\{\$|\$\{/', $content, $matches, PREG_OFFSET_CAPTURE, $offset) === 1) {
+      $start = $matches[0][1];
+      $pattern = '/\G\$?(\{(?:[^{}\'"`#\/\\\\<]|\'[^\'{}\\\\]*+\'|"[^"{}\\\\]*+"|(?1))*+\})/';
+      $expression = preg_match($pattern, $content, $matches, 0, $start) === 1 ? $matches[0] : substr($content, $start);
+      $expressions[] = $expression;
+      $offset = $start + strlen($expression);
+    }
+
+    return $expressions;
   }
 
   /**
@@ -525,15 +659,14 @@ final class NamedArgumentFinder {
       return;
     }
 
-    // An unfinished call has no closing parenthesis.
-    $arguments = isset($tokens[$opener]['parenthesis_closer']) ? $this->splitItems($phpcs_file, $opener, $tokens[$opener]['parenthesis_closer']) : [];
+    $arguments = $this->splitItems($phpcs_file, $opener, $tokens[$opener]['parenthesis_closer']);
 
     if ($arguments === []) {
       return;
     }
 
     // Named arguments can come in any order.
-    $is_named = $phpcs_file->findNext(T_PARAM_NAME, $opener + 1, $tokens[$opener]['parenthesis_closer'] ?? NULL) !== FALSE;
+    $is_named = $phpcs_file->findNext(T_PARAM_NAME, $opener + 1, $tokens[$opener]['parenthesis_closer']) !== FALSE;
 
     if ($is_named || !$this->isList($phpcs_file, ...$arguments[array_key_last($arguments)])) {
       $this->unpackingCalls[$opener] = $opener;
@@ -586,31 +719,29 @@ final class NamedArgumentFinder {
   }
 
   /**
-   * Indexes the call whose arguments an ellipsis unpacks.
+   * Indexes a call that unpacks an array.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
-   * @param int $ptr
-   *   The position of the T_ELLIPSIS token. It can also belong to a variadic
-   *   parameter, a first-class callable or an array.
+   * @param int $opener
+   *   The position of an opening parenthesis with an ellipsis after it. The
+   *   ellipsis can also belong to a variadic parameter, a first-class
+   *   callable or an array.
    */
-  protected function loadUnpackingCall(File $phpcs_file, int $ptr): void {
+  protected function loadUnpackingCall(File $phpcs_file, int $opener): void {
     $tokens = $phpcs_file->getTokens();
-    $opener = array_key_last($tokens[$ptr]['nested_parenthesis'] ?? []);
 
-    if ($opener === NULL) {
-      return;
-    }
-
-    $owner_ptr = $tokens[$opener]['parenthesis_owner'] ?? $opener;
-
-    if (in_array($tokens[$owner_ptr]['code'], [T_FUNCTION, T_CLOSURE, T_FN], TRUE) || $this->isFirstClassCallable($phpcs_file, $ptr)) {
+    if ($this->isOwned($phpcs_file, $opener)) {
       return;
     }
 
     foreach ($this->splitItems($phpcs_file, $opener, $tokens[$opener]['parenthesis_closer']) as [$start_ptr, $end_ptr]) {
-      if ($start_ptr === $ptr && !$this->isList($phpcs_file, $ptr + 1, $end_ptr)) {
+      $is_unpacked = $tokens[$start_ptr]['code'] === T_ELLIPSIS && !$this->isFirstClassCallable($phpcs_file, $start_ptr);
+
+      if ($is_unpacked && !$this->isList($phpcs_file, $start_ptr + 1, $end_ptr)) {
         $this->unpackingCalls[$opener] = $opener;
+
+        return;
       }
     }
   }
@@ -747,10 +878,11 @@ final class NamedArgumentFinder {
    *   The argument names.
    *
    * @return bool
-   *   TRUE if a string has 1 of the names, or a call of the function.
+   *   TRUE if an expression in a string has 1 of the names, or a call of the
+   *   function.
    */
   protected function isCalledInString(File $phpcs_file, int $function_ptr, array $names): bool {
-    if ($this->interpolatedStrings === []) {
+    if ($this->interpolatedExpressions === []) {
       return FALSE;
     }
 
@@ -758,15 +890,15 @@ final class NamedArgumentFinder {
 
     if ($phpcs_file->getTokens()[$function_ptr]['code'] === T_FUNCTION) {
       $name = strtolower((string) $phpcs_file->getDeclarationName($function_ptr));
-      $callee = preg_quote($name, '/') . ($name === '__construct' ? '|new\b[^(]*+' : '');
+      $callee = preg_quote($name, '/') . ($name === '__construct' ? '|new\b(?:(?!(?<![\w\x80-\xff])new\b)[^(])*+' : '');
       // Quotes, colons, dots, comments and nested parentheses are not clearly
       // positional, except in a string without escape sequences.
       $patterns[] = '/(?<![\w\x80-\xff])(?:' . $callee . ')\s*+(?:[\/#][^(]*+)?\((?!(?:[^()\'":.\/#]|\'[^\'\\\\]*+\'|"[^"\\\\]*+")*+\))/i';
     }
 
-    foreach ($this->interpolatedStrings as $content) {
+    foreach ($this->interpolatedExpressions as $expression) {
       foreach ($patterns as $pattern) {
-        if (preg_match($pattern, $content) !== 0) {
+        if (preg_match($pattern, $expression) !== 0) {
           return TRUE;
         }
       }
@@ -800,11 +932,70 @@ final class NamedArgumentFinder {
       return $functions[$function_ptr] ? TRUE : NULL;
     }
 
-    return $this->isPassed($phpcs_file, $function_ptr, $opener) ? NULL : FALSE;
+    return $this->isPassed($phpcs_file, $function_ptr, $opener) === NULL ? FALSE : NULL;
   }
 
   /**
-   * Checks if a call gets a function as an argument.
+   * Checks if only code outside of the file can link a call to a function.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $function_ptr
+   *   The position of the function, closure or arrow function token.
+   * @param int $opener
+   *   The position of the opening parenthesis of a call that can reach the
+   *   function.
+   *
+   * @return bool
+   *   FALSE if the call names the function, or gets it as an argument.
+   */
+  protected function isUnknown(File $phpcs_file, int $function_ptr, int $opener): bool {
+    if ($this->isPassed($phpcs_file, $function_ptr, $opener) === TRUE) {
+      return FALSE;
+    }
+
+    return !isset($this->findReachedFunctions($phpcs_file, $opener)[$function_ptr]) || $this->isForeignInstantiation($phpcs_file, $opener);
+  }
+
+  /**
+   * Checks if a call runs the constructor of a class of another file.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $opener
+   *   The position of the opening parenthesis of the call.
+   *
+   * @return bool
+   *   TRUE for 'new Name()' and 'parent::__construct()' when the file does not
+   *   declare the class.
+   */
+  protected function isForeignInstantiation(File $phpcs_file, int $opener): bool {
+    $tokens = $phpcs_file->getTokens();
+    $callee_ptr = (int) $phpcs_file->findPrevious(self::EMPTY_TOKENS, $opener - 1, NULL, TRUE);
+    $name_ptr = $this->findNameStart($phpcs_file, $callee_ptr);
+    $prev_ptr = (int) $phpcs_file->findPrevious(self::EMPTY_TOKENS, $name_ptr - 1, NULL, TRUE);
+    $name = $phpcs_file->getTokensAsString($name_ptr, $callee_ptr - $name_ptr + 1);
+
+    if ($tokens[$prev_ptr]['code'] === T_DOUBLE_COLON && strtolower($name) === '__construct') {
+      $name = (string) $this->readReference($phpcs_file, $prev_ptr);
+    }
+    elseif ($tokens[$prev_ptr]['code'] !== T_NEW || !in_array($tokens[$callee_ptr]['code'], self::REFERENCE_TOKENS, TRUE)) {
+      return FALSE;
+    }
+
+    if (strtolower($name) === 'parent') {
+      $class_name = $this->parents[(int) $this->findCallingClass($phpcs_file, $name_ptr)] ?? NULL;
+
+      return $class_name !== NULL && $this->findClasses($class_name) === [];
+    }
+
+    $is_name = !in_array(strtolower($name), ['', 'self', 'static'], TRUE);
+
+    return $is_name && $this->findClasses($this->resolveNames($phpcs_file, $name_ptr, $name, FALSE)[0]) === [];
+  }
+
+  /**
+   * Checks if a call gets a function in its arguments.
    *
    * The called code can pass its other arguments on to the function.
    *
@@ -815,31 +1006,96 @@ final class NamedArgumentFinder {
    * @param int $opener
    *   The position of the opening parenthesis of the call.
    *
-   * @return bool
-   *   TRUE if the arguments contain a closure or its callable name. For a
-   *   constructor, TRUE if they contain a class name.
+   * @return bool|null
+   *   TRUE if the call gets the closure or a callable name, FALSE if only a
+   *   nested call gets it and can return it, NULL if there is none. For a
+   *   constructor, a class name counts as the callable name.
    */
-  protected function isPassed(File $phpcs_file, int $function_ptr, int $opener): bool {
+  protected function isPassed(File $phpcs_file, int $function_ptr, int $opener): ?bool {
     $tokens = $phpcs_file->getTokens();
 
     if ($tokens[$function_ptr]['code'] !== T_FUNCTION) {
-      return $function_ptr > $opener && $function_ptr < $tokens[$opener]['parenthesis_closer'];
+      $openers = $tokens[$function_ptr]['nested_parenthesis'] ?? [];
+
+      if (!isset($openers[$opener])) {
+        return NULL;
+      }
+
+      $this->innermostCalls[$function_ptr] ??= $this->findInnermostCall($phpcs_file, $function_ptr);
+
+      return $opener >= $this->innermostCalls[$function_ptr];
     }
 
     $this->passedNames[$opener] ??= $this->readPassedNames($phpcs_file, $opener);
 
     if ($this->passedNames[$opener] === []) {
-      return FALSE;
+      return NULL;
     }
 
     $name = strtolower((string) $phpcs_file->getDeclarationName($function_ptr));
     $class = $this->classes[array_key_last($tokens[$function_ptr]['conditions'])] ?? NULL;
 
     if ($class === NULL || $name !== '__construct') {
-      return isset($this->passedNames[$opener][$name]);
+      return $this->passedNames[$opener][$name] ?? NULL;
     }
 
-    return isset($this->passedNames[$opener]['::class']) || isset($this->passedNames[$opener][strtolower($this->parser->getShortName((string) $class->name))]);
+    $class_name = strtolower($this->parser->getShortName((string) $class->name));
+    $found = array_intersect_key($this->passedNames[$opener], ['::class' => TRUE, $class_name => TRUE]);
+
+    return $found === [] ? NULL : in_array(TRUE, $found, TRUE);
+  }
+
+  /**
+   * Finds the innermost call that has a token in its arguments.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of a token in parentheses.
+   *
+   * @return int
+   *   The position of the opening parenthesis, or 0 when there is no call.
+   */
+  protected function findInnermostCall(File $phpcs_file, int $ptr): int {
+    $openers = $phpcs_file->getTokens()[$ptr]['nested_parenthesis'];
+
+    return (int) array_key_last(array_filter($openers, fn(int|string $opener): bool => $this->isCall($phpcs_file, (int) $opener), ARRAY_FILTER_USE_KEY));
+  }
+
+  /**
+   * Checks if an opening parenthesis starts the arguments of a call.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $opener
+   *   The position of the opening parenthesis.
+   *
+   * @return bool
+   *   FALSE for an array, a declaration and a grouped expression.
+   */
+  protected function isCall(File $phpcs_file, int $opener): bool {
+    $tokens = $phpcs_file->getTokens();
+    $prev_ptr = (int) $phpcs_file->findPrevious(self::EMPTY_TOKENS, $opener - 1, NULL, TRUE);
+
+    return !$this->isOwned($phpcs_file, $opener) && in_array($tokens[$prev_ptr]['code'], self::CALLEE_TOKENS, TRUE);
+  }
+
+  /**
+   * Checks if parentheses belong to a declaration, an array or a statement.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $opener
+   *   The position of the opening parenthesis.
+   *
+   * @return bool
+   *   FALSE for the arguments of an anonymous class, which it owns too.
+   */
+  protected function isOwned(File $phpcs_file, int $opener): bool {
+    $tokens = $phpcs_file->getTokens();
+    $owner_ptr = $tokens[$opener]['parenthesis_owner'] ?? NULL;
+
+    return $owner_ptr !== NULL && $tokens[$owner_ptr]['code'] !== T_ANON_CLASS;
   }
 
   /**
@@ -850,15 +1106,24 @@ final class NamedArgumentFinder {
    * @param int $opener
    *   The position of the opening parenthesis of the call.
    *
-   * @return array<string, true>
-   *   Lowercase names without a namespace and a class as array keys.
-   *   '::class' stands for any class name constant.
+   * @return array<string, bool>
+   *   FALSE when only nested calls get the callable, keyed by lowercase name
+   *   without a namespace and a class. '::class' stands for any class name
+   *   constant.
    */
   protected function readPassedNames(File $phpcs_file, int $opener): array {
     $tokens = $phpcs_file->getTokens();
     $names = [];
+    $nested_closer = 0;
 
     for ($ptr = $opener + 1; $ptr < $tokens[$opener]['parenthesis_closer']; $ptr++) {
+      // The parentheses of 'name(...)' are a part of the callable.
+      if ($ptr > $nested_closer && $tokens[$ptr]['code'] === T_OPEN_PARENTHESIS && $this->isCall($phpcs_file, $ptr)) {
+        $next_ptr = (int) $phpcs_file->findNext(self::EMPTY_TOKENS, $ptr + 1, NULL, TRUE);
+        $is_callable = $tokens[$next_ptr]['code'] === T_ELLIPSIS && $this->isFirstClassCallable($phpcs_file, $next_ptr);
+        $nested_closer = $is_callable ? $nested_closer : $tokens[$ptr]['parenthesis_closer'];
+      }
+
       $name = match ($tokens[$ptr]['code']) {
         T_CONSTANT_ENCAPSED_STRING => trim($tokens[$ptr]['content'], '\'"'),
         T_ELLIPSIS => $this->readFirstClassCallable($phpcs_file, $ptr),
@@ -867,7 +1132,8 @@ final class NamedArgumentFinder {
       };
 
       if ($name !== '') {
-        $names[$name === '::class' ? $name : strtolower((string) preg_replace('/^.*(\\\\|::)/s', '', $name))] = TRUE;
+        $key = $name === '::class' ? $name : strtolower((string) preg_replace('/^.*(\\\\|::)/s', '', $name));
+        $names[$key] = $ptr > $nested_closer || ($names[$key] ?? FALSE);
       }
     }
 
@@ -955,7 +1221,7 @@ final class NamedArgumentFinder {
     }
 
     if (!$is_name) {
-      return $tokens[$callee_ptr]['code'] === T_ARRAY ? [] : NULL;
+      return NULL;
     }
 
     if (!in_array($tokens[$prev_ptr]['code'], self::MEMBER_TOKENS, TRUE)) {
