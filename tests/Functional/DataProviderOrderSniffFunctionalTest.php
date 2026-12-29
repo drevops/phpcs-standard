@@ -59,4 +59,45 @@ class DataProviderOrderSniffFunctionalTest extends FunctionalTestCase {
     );
   }
 
+  /**
+   * Tests that providers are found in every form that names them.
+   */
+  public function testProviderLookup(): void {
+    $this->runPhpcs(
+      static::$fixtures . DIRECTORY_SEPARATOR . 'DataProviderLookup.php',
+      [
+        [
+          'message' => 'Data provider method "dataProviderLoginOther" (line 21) appears before test method "testLogin" (line 61). Providers should be defined after their test methods',
+          'source' => 'DrevOps.TestingPractices.DataProviderOrder.ProviderBeforeTest',
+          'fixable' => FALSE,
+        ],
+        [
+          'message' => 'Data provider method "dataProviderLogoutOther" (line 25) appears before test method "testLogout" (line 64). Providers should be defined after their test methods',
+          'source' => 'DrevOps.TestingPractices.DataProviderOrder.ProviderBeforeTest',
+          'fixable' => FALSE,
+        ],
+        [
+          'message' => 'Data provider method "dataProviderResetOther" (line 29) appears before test method "testReset" (line 67). Providers should be defined after their test methods',
+          'source' => 'DrevOps.TestingPractices.DataProviderOrder.ProviderBeforeTest',
+          'fixable' => FALSE,
+        ],
+        [
+          'message' => 'Data provider method "dataProviderQualifiedOther" (line 33) appears before test method "testQualified" (line 70). Providers should be defined after their test methods',
+          'source' => 'DrevOps.TestingPractices.DataProviderOrder.ProviderBeforeTest',
+          'fixable' => FALSE,
+        ],
+        [
+          'message' => 'Data provider method "dataProviderPairOther" (line 37) appears before test method "testPair" (line 76). Providers should be defined after their test methods',
+          'source' => 'DrevOps.TestingPractices.DataProviderOrder.ProviderBeforeTest',
+          'fixable' => FALSE,
+        ],
+        [
+          'message' => 'Data provider method "dataProviderOwnOther" (line 41) appears before test method "testOwn" (line 57). Providers should be defined after their test methods',
+          'source' => 'DrevOps.TestingPractices.DataProviderOrder.ProviderBeforeTest',
+          'fixable' => FALSE,
+        ],
+      ]
+    );
+  }
+
 }

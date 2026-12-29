@@ -26,7 +26,7 @@ final class ClassLikeParser {
    * T_NAMESPACE covers the 'namespace\' prefix of a relative name, which
    * PHP_CodeSniffer 3 emits as a separate token.
    */
-  protected const array NAME_TOKENS = [
+  public const array NAME_TOKENS = [
     T_STRING,
     T_NS_SEPARATOR,
     T_NAME_QUALIFIED,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DrevOps\Sniffs\TestingPractices;
 
+use DrevOps\Helpers\DataProviderFinder;
 use PHP_CodeSniffer\Files\File;
 use PHP_CodeSniffer\Sniffs\Sniff;
 
@@ -125,9 +126,9 @@ class DataProviderOrderSniff implements Sniff {
    * @param int $class_end
    *   The position of the class closing brace.
    *
-   * @return array<string, array<string, mixed>>
-   *   Map of test names to their provider info:
-   *   ['testName' => ['provider' => 'providerName', 'line' => 123]].
+   * @return list<array{test: string, provider: string, line: int}>
+   *   An entry for each provider of each test, with the line of the test:
+   *   [['test' => 'testName', 'provider' => 'providerName', 'line' => 123]].
    */
   private function findTestsAndProviders(File $phpcs_file, int $class_start, int $class_end): array {
     $tokens = $phpcs_file->getTokens();
@@ -147,17 +148,9 @@ class DataProviderOrderSniff implements Sniff {
         continue;
       }
 
-      $provider_name = $this->findDataProviderAnnotation($phpcs_file, $function_ptr) ?? $this->findDataProviderAttribute($phpcs_file, $function_ptr);
-
-      if ($provider_name === NULL) {
-        continue;
+      foreach ((new DataProviderFinder())->find($phpcs_file, $function_ptr) as $provider_name) {
+        $tests[] = ['test' => $method_name, 'provider' => $provider_name, 'line' => $tokens[$method_name_ptr]['line']];
       }
-
-      $test_line = $tokens[$method_name_ptr]['line'];
-      $tests[$method_name] = [
-        'provider' => $provider_name,
-        'line' => $test_line,
-      ];
     }
 
     return $tests;
@@ -202,23 +195,19 @@ class DataProviderOrderSniff implements Sniff {
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
-   * @param array<string, array<string, mixed>> $tests
-   *   Map of tests to provider info.
+   * @param list<array{test: string, provider: string, line: int}> $tests
+   *   An entry for each provider of each test, with the line of the test.
    * @param array<string, int> $providers
    *   Map of provider names to line numbers.
    */
   private function validateOrder(File $phpcs_file, array $tests, array $providers): void {
     $checked_providers = [];
 
-    foreach ($tests as $test_name => $test_info) {
+    foreach ($tests as $test_info) {
+      $test_name = $test_info['test'];
       $provider_name = $test_info['provider'];
       $test_line = $test_info['line'];
 
-      // @codeCoverageIgnoreStart
-      if (!is_string($provider_name)) {
-        continue;
-      }
-      // @codeCoverageIgnoreEnd
       // Skip if provider already checked (shared provider).
       if (isset($checked_providers[$provider_name])) {
         continue;
@@ -270,116 +259,6 @@ class DataProviderOrderSniff implements Sniff {
         }
       }
     }
-  }
-
-  /**
-   * Finds data provider from @dataProvider annotation.
-   *
-   * @param \PHP_CodeSniffer\Files\File $phpcs_file
-   *   The file being scanned.
-   * @param int $function_ptr
-   *   The position of the function token.
-   *
-   * @return string|null
-   *   The provider method name, or NULL if not found or external.
-   */
-  private function findDataProviderAnnotation(File $phpcs_file, int $function_ptr): ?string {
-    $tokens = $phpcs_file->getTokens();
-
-    $comment_end = $phpcs_file->findPrevious(T_DOC_COMMENT_CLOSE_TAG, $function_ptr - 1);
-    if ($comment_end === FALSE) {
-      return NULL;
-    }
-
-    $comment_start = $tokens[$comment_end]['comment_opener'] ?? NULL;
-    // @codeCoverageIgnoreStart
-    if ($comment_start === NULL) {
-      return NULL;
-    }
-    // @codeCoverageIgnoreEnd
-    for ($i = $comment_start; $i <= $comment_end; $i++) {
-      // @codeCoverageIgnoreStart
-      if ($tokens[$i]['code'] !== T_DOC_COMMENT_TAG) {
-        continue;
-      }
-
-      if ($tokens[$i]['content'] !== '@dataProvider') {
-        continue;
-      }
-      // @codeCoverageIgnoreEnd
-      $string_ptr = $phpcs_file->findNext(T_DOC_COMMENT_STRING, $i + 1, $i + 3);
-      // @codeCoverageIgnoreStart
-      if ($string_ptr === FALSE) {
-        continue;
-      }
-      // @codeCoverageIgnoreEnd
-      $method_name = trim($tokens[$string_ptr]['content']);
-
-      // Skip external providers (ClassName::methodName).
-      if (str_contains($method_name, '::')) {
-        return NULL;
-      }
-
-      return $method_name;
-    }
-
-    // @codeCoverageIgnoreStart
-    return NULL;
-    // @codeCoverageIgnoreEnd
-  }
-
-  /**
-   * Finds data provider from #[DataProvider] attribute.
-   *
-   * @param \PHP_CodeSniffer\Files\File $phpcs_file
-   *   The file being scanned.
-   * @param int $function_ptr
-   *   The position of the function token.
-   *
-   * @return string|null
-   *   The provider method name, or NULL if not found or external.
-   */
-  private function findDataProviderAttribute(File $phpcs_file, int $function_ptr): ?string {
-    $tokens = $phpcs_file->getTokens();
-
-    $attribute_ptr = $phpcs_file->findPrevious(T_ATTRIBUTE, $function_ptr - 1);
-    if ($attribute_ptr === FALSE) {
-      return NULL;
-    }
-
-    // Check if attribute is close enough to function (within 10 tokens).
-    // @codeCoverageIgnoreStart
-    if ($function_ptr - $attribute_ptr > 10) {
-      return NULL;
-    }
-    // @codeCoverageIgnoreEnd
-    $name_ptr = $phpcs_file->findNext(T_STRING, $attribute_ptr + 1, $function_ptr);
-    // @codeCoverageIgnoreStart
-    if ($name_ptr === FALSE || $tokens[$name_ptr]['content'] !== 'DataProvider') {
-      return NULL;
-    }
-    // @codeCoverageIgnoreEnd
-    $open_paren = $phpcs_file->findNext(T_OPEN_PARENTHESIS, $name_ptr + 1, $function_ptr);
-    // @codeCoverageIgnoreStart
-    if ($open_paren === FALSE) {
-      return NULL;
-    }
-    // @codeCoverageIgnoreEnd
-    $string_ptr = $phpcs_file->findNext(T_CONSTANT_ENCAPSED_STRING, $open_paren + 1, $function_ptr);
-    // @codeCoverageIgnoreStart
-    if ($string_ptr === FALSE) {
-      return NULL;
-    }
-    // @codeCoverageIgnoreEnd
-    $method_name = trim($tokens[$string_ptr]['content'], '\'"');
-
-    // Skip external providers (ClassName::methodName).
-    // @codeCoverageIgnoreStart
-    if (str_contains($method_name, '::')) {
-      return NULL;
-    }
-    // @codeCoverageIgnoreEnd
-    return $method_name;
   }
 
 }
