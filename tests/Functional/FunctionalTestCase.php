@@ -40,10 +40,8 @@ abstract class FunctionalTestCase extends TestCase {
    * {@inheritdoc}
    */
   protected function tearDown(): void {
-    // Clean up test directories.
     self::locationsTearDown();
 
-    // Stop any running processes.
     $this->processTearDown();
 
     parent::tearDown();
@@ -64,7 +62,6 @@ abstract class FunctionalTestCase extends TestCase {
   protected function runPhpcs(string $file_path, array $expected_violations = [], string $standard = 'DrevOps'): void {
     $violations = $this->runPhpcsJson($file_path, $standard);
 
-    // Normalize both arrays to remove fields that can change.
     $normalized_expected = $this->normalizeViolations($expected_violations);
     $normalized_actual = $this->normalizeViolations($violations);
 
@@ -88,16 +85,15 @@ abstract class FunctionalTestCase extends TestCase {
 
     $this->assertFileExists($file_path, 'File to check must exist');
 
-    // Run phpcs using ProcessTrait.
     $this->processRun(
       $phpcs_bin,
       ['--standard=' . $standard, '--report=json', '-q', $file_path],
       timeout: 120
     );
 
-    // Note: We don't assert on process exit code because we're filtering
-    // violations by sniff. PHPCS may return non-zero due to violations from
-    // other sniffs in the DrevOps standard.
+    // The exit code is not asserted. Violations are filtered by sniff, and
+    // PHPCS can return non-zero due to violations from other sniffs in the
+    // DrevOps standard.
     // @phpstan-ignore-next-line
     $output = $this->process->getOutput() . $this->process->getErrorOutput();
 
@@ -137,7 +133,6 @@ abstract class FunctionalTestCase extends TestCase {
 
     $filtered = array_filter($violations, fn(mixed $violation): bool => is_array($violation) && isset($violation['source']) && is_string($violation['source']) && str_contains($violation['source'], $this->sniffSource));
 
-    // Re-index array to start from 0 for easier comparison.
     return array_values($filtered);
   }
 
@@ -157,9 +152,9 @@ abstract class FunctionalTestCase extends TestCase {
     $this->assertFileExists($phpcbf_bin, 'PHPCBF binary must exist');
     $this->assertFileExists($file_path, 'File to fix must exist');
 
-    // Copy fixture to a temp file so we don't modify the original. The copy
-    // keeps the '.php' extension, as PHP_CodeSniffer 3 skips files without a
-    // known extension.
+    // Copy the fixture, so the original stays unmodified. The copy keeps the
+    // '.php' extension, as PHP_CodeSniffer 3 skips files without a known
+    // extension.
     $temp_file = static::$tmp . DIRECTORY_SEPARATOR . 'phpcbf_' . basename($file_path);
     copy($file_path, $temp_file);
 

@@ -25,7 +25,6 @@ class ParameterNamingSniffTest extends UnitTestCase {
   #[\Override]
   protected function setUp(): void {
     parent::setUp();
-    // Configure to run only ParameterNaming sniff.
     $this->config->sniffs = ['DrevOps.NamingConventions.ParameterNaming'];
     $this->ruleset = new Ruleset($this->config);
   }
@@ -209,15 +208,12 @@ class ParameterNamingSniffTest extends UnitTestCase {
     $file = $this->processCode($code);
     $sniff = new ParameterNamingSniff();
 
-    // Use reflection to access the private method.
     $reflection = new \ReflectionClass($sniff);
     $method = $reflection->getMethod('findFunctionDocblock');
 
-    // Find the function token.
     $function_token = $this->findFunctionToken($file);
     $this->assertNotFalse($function_token, 'Function token should be found');
 
-    // Call the method.
     $result = $method->invoke($sniff, $file, $function_token);
 
     if ($should_find_docblock) {
@@ -283,7 +279,6 @@ class ParameterNamingSniffTest extends UnitTestCase {
   public function testErrorCodeSelection(): void {
     $sniff = new ParameterNamingSniff();
 
-    // Test snakeCase format returns NotSnakeCase error code.
     $sniff->format = 'snakeCase';
     // @phpstan-ignore-next-line identical.alwaysTrue
     $error_code_snake = ($sniff->format === 'snakeCase') ?
@@ -291,7 +286,6 @@ class ParameterNamingSniffTest extends UnitTestCase {
       ParameterNamingSniff::CODE_PARAMETER_NOT_CAMEL_CASE;
     $this->assertSame('NotSnakeCase', $error_code_snake);
 
-    // Test camelCase format returns NotCamelCase error code.
     $sniff->format = 'camelCase';
     // @phpstan-ignore-next-line identical.alwaysFalse
     $error_code_camel = ($sniff->format === 'snakeCase') ?
@@ -307,7 +301,6 @@ class ParameterNamingSniffTest extends UnitTestCase {
    * error code path by modifying the sniff instances in the ruleset.
    */
   public function testCamelCaseFormatIntegration(): void {
-    // Modify the sniff instance to use camelCase format.
     $class_name = ParameterNamingSniff::class;
     $original_format = NULL;
 
@@ -315,27 +308,22 @@ class ParameterNamingSniffTest extends UnitTestCase {
     // @phpstan-ignore-next-line booleanAnd.rightAlwaysTrue
     if (isset($this->ruleset->sniffs[$class_name]) && is_object($this->ruleset->sniffs[$class_name])) {
       $sniff = $this->ruleset->sniffs[$class_name];
-      // Save original format.
       // @phpstan-ignore-next-line property.notFound
       $original_format = $sniff->format;
-      // Set to camelCase.
       // @phpstan-ignore-next-line property.notFound
       $sniff->format = 'camelCase';
     }
 
     try {
-      // Test that snake_case is invalid with camelCase format.
       $file = $this->processCode('<?php function test($invalid_parameter) {}');
       $errors = $file->getErrors();
       $this->assertNotEmpty($errors, 'Expected errors to be detected with camelCase format');
 
-      // Verify it's using the NotCamelCase error code.
       $this->assertArrayHasKey(1, $errors);
       $first_error = array_values($errors[1])[0][0];
       $this->assertStringContainsString('NotCamelCase', $first_error['source']);
     }
     finally {
-      // Restore original format.
       if ($original_format !== NULL && isset($this->ruleset->sniffs[$class_name])) {
         // @phpstan-ignore-next-line property.notFound
         $this->ruleset->sniffs[$class_name]->format = $original_format;

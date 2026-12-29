@@ -25,7 +25,6 @@ class DataProviderOrderSniffTest extends UnitTestCase {
   protected function setUp(): void {
     parent::setUp();
 
-    // Configure to run only DataProviderOrder sniff.
     $this->config->sniffs = ['DrevOps.TestingPractices.DataProviderOrder'];
     $this->ruleset = new Ruleset($this->config);
     $this->sniff = new DataProviderOrderSniff();
@@ -123,7 +122,6 @@ PHP;
     $file = $this->processCode($code);
     $errors = $file->getErrors();
 
-    // Helper between test and provider is OK.
     $this->assertEmpty($errors);
   }
 
@@ -174,7 +172,6 @@ PHP;
     $file = $this->processCode($code);
     $errors = $file->getErrors();
 
-    // External providers are skipped.
     $this->assertEmpty($errors);
   }
 
@@ -339,7 +336,6 @@ PHP;
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviderAnnotation');
 
-    // This should still work with single-line doc comments.
     $result = $method->invoke($this->sniff, $file, $function_ptr);
     $this->assertEquals('dataProviderTest', $result);
   }

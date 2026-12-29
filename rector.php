@@ -14,6 +14,7 @@ use Rector\CodeQuality\Rector\ClassMethod\InlineArrayReturnAssignRector;
 use Rector\CodeQuality\Rector\Empty_\SimplifyEmptyCheckOnEmptyArrayRector;
 use Rector\Config\RectorConfig;
 use Rector\DeadCode\Rector\If_\RemoveAlwaysTrueIfConditionRector;
+use Rector\Php55\Rector\String_\StringClassNameToClassConstantRector;
 
 return RectorConfig::configure()
   ->withPaths([
@@ -31,6 +32,10 @@ return RectorConfig::configure()
     InlineArrayReturnAssignRector::class,
     RemoveAlwaysTrueIfConditionRector::class,
     SimplifyEmptyCheckOnEmptyArrayRector::class,
+    // Class names in test strings are part of PHP snippets.
+    StringClassNameToClassConstantRector::class => [
+      '*/tests/*',
+    ],
     // Dependencies.
     '*/vendor/*',
     '*/node_modules/*',

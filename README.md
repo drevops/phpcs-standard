@@ -478,18 +478,6 @@ public function dataProviderUserLogin() {}
 
 The data provider sniffs check a class when its name ends with `Test` or `TestCase`, or when the name of its parent class ends with `TestCase`.
 
-## Development
-
-The following commands install the dependencies, run the tests and check the code:
-
-```bash
-composer install       # Install dependencies
-composer test          # Run tests
-composer test-coverage # Run tests with coverage
-composer lint          # Check code standards
-composer lint-fix      # Fix code standards
-```
-
 ## Contribute
 
 [`CONTRIBUTING.md`](CONTRIBUTING.md) lists the commands that install the dependencies and run the linters and tests. [`RELEASING.md`](RELEASING.md) lists the steps to release a version.
