@@ -68,6 +68,12 @@ class NamedArgumentRenameFunctionalTest extends FunctionalTestCase {
       ],
       'variadic parameter' => ['function process($order_id, ...$itemIds) { echo $order_id . $itemIds["itemIds"]; } process(1, itemIds: 2);', '12'],
       'several parameters and nested calls' => ['function process($orderId, $itemId) { return $orderId . $itemId; } echo process(itemId: process(orderId: 1, itemId: 2), orderId: 3);', '312'],
+      'callables that build an unpacked array' => [
+        'class A { public function process($orderId) { return [$orderId]; } public function run() { echo implode(",", array_merge(...array_map([$this, "process"], [1, 2]), ...array_map($this->process(...), [3]), ...array_map(fn($itemId) => [$itemId], [4]))); } } (new A())->run();',
+        '1,2,3,4',
+      ],
+      'unpacked array for a class of another file' => ['class A { public function __construct($orderId) { echo $orderId; } } new A(1); $a = [[1, 2]]; echo count(new ArrayObject(...$a));', '12'],
+      'new in the text of a string' => ['class A { public function __construct(public $id, $orderId) { echo "new {$this->show($this->show($orderId))}"; } public function show($id) { return $id; } } new A(1, 2);', 'new 2'],
     ];
   }
 
@@ -170,6 +176,13 @@ class NamedArgumentRenameFunctionalTest extends FunctionalTestCase {
       'method of a trait that a user of its alias overrides' => [
         'trait T { public function process($orderId) {} public function run() { $this->process(orderId: 1); } } class_alias("T", "U"); if (TRUE) { class A { use U; public function process($id = 0, ...$a) { echo $a["orderId"]; } } } (new A())->run();',
         '1',
+      ],
+      'unpacked array with a closure in a nested call' => ['function run($a, ...$b) { $a(...$b); } run(...array_merge([function ($orderId) { echo $orderId; }], ["orderId" => 1]));', '1'],
+      'closure in a nested call passed with its argument' => ['function wrap($a) { return $a; } function run($a, ...$b) { $a(...$b); } run(wrap(function ($orderId) { echo $orderId; }), orderId: 1);', '1'],
+      'unpacked array for an alias of a class' => ['class A { public function __construct($orderId) { echo $orderId; } } class_alias("A", "B"); new B(...["orderId" => 1]);', '1'],
+      'constructor after a quoted brace in a string' => [
+        'class A { public function __construct($orderId = 0) { echo $orderId; } public function show(...$a) { return ""; } public function run() { $a = ["orderId" => 1]; echo "{$this->show(\'}\', new A(...$a))}"; } } (new A())->run();',
+        '01',
       ],
       'global function called in a namespace' => ['namespace { function process($orderId) { echo $orderId; } } namespace A { process(orderId: 1); }', '1'],
       'call in a string' => ['class A { public function process($orderId) { return $orderId; } public function run() { echo "{$this->process(orderId: 1)}"; } } (new A())->run();', '1'],
