@@ -307,7 +307,7 @@ Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 This project uses **2 complementary testing approaches**:
 
-#### 1. Unit Tests (1374 tests, 1736 assertions, 100% coverage)
+#### 1. Unit Tests (1375 tests, 1738 assertions, 100% coverage)
 
 Tests are organized by class hierarchy:
 

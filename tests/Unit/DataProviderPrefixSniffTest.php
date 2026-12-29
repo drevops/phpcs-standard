@@ -470,6 +470,16 @@ PHP;
   }
 
   /**
+   * Tests that a provider is reported in a parent and in a child test class.
+   */
+  public function testProcessReportsRelatedClasses(): void {
+    $file = $this->processCode("<?php\nabstract class ATest {\n#[DataProvider('provideUser')]\npublic function testUser(\$user) {}\nabstract public static function provideUser();\n}\nclass BTest extends ATest {\npublic static function provideUser() {}\n}\n");
+
+    $this->assertSame([5, 8], array_keys($file->getErrors()));
+    $this->assertSame(0, $file->getFixableCount());
+  }
+
+  /**
    * Tests which methods count as data providers.
    *
    * @param string $code
