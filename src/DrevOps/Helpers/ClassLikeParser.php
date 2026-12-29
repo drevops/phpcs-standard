@@ -21,6 +21,27 @@ final class ClassLikeParser {
   public const array CLASS_LIKE_TOKENS = [T_CLASS, T_ANON_CLASS, T_INTERFACE, T_TRAIT, T_ENUM];
 
   /**
+   * Tokens without a meaning for the code.
+   *
+   * PHP_CodeSniffer 3 and 4 have no common name for this list.
+   */
+  public const array EMPTY_TOKENS = [
+    T_WHITESPACE,
+    T_COMMENT,
+    T_DOC_COMMENT_OPEN_TAG,
+    T_DOC_COMMENT_CLOSE_TAG,
+    T_DOC_COMMENT_WHITESPACE,
+    T_DOC_COMMENT_STAR,
+    T_DOC_COMMENT_STRING,
+    T_DOC_COMMENT_TAG,
+    T_PHPCS_ENABLE,
+    T_PHPCS_DISABLE,
+    T_PHPCS_SET,
+    T_PHPCS_IGNORE,
+    T_PHPCS_IGNORE_FILE,
+  ];
+
+  /**
    * Tokens that form a class name.
    *
    * T_NAMESPACE covers the 'namespace\' prefix of a relative name, which
@@ -270,7 +291,7 @@ final class ClassLikeParser {
       }
     }
 
-    $next_ptr = $phpcs_file->findNext(T_WHITESPACE, $use_ptr + 1, NULL, TRUE);
+    $next_ptr = $phpcs_file->findNext(self::EMPTY_TOKENS, $use_ptr + 1, NULL, TRUE);
 
     return $next_ptr !== FALSE && $tokens[$next_ptr]['code'] !== T_OPEN_PARENTHESIS;
   }

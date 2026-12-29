@@ -16,11 +16,6 @@ use PHP_CodeSniffer\Files\File;
 final class NamedArgumentFinder {
 
   /**
-   * Tokens without a meaning for the code.
-   */
-  protected const array EMPTY_TOKENS = [T_WHITESPACE, T_COMMENT];
-
-  /**
    * Tokens before the name of a member.
    */
   protected const array MEMBER_TOKENS = [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON];
@@ -260,6 +255,13 @@ final class NamedArgumentFinder {
   protected array $innermostCalls = [];
 
   /**
+   * Class-likes whose constructor a call can run, keyed by its parenthesis.
+   *
+   * @var array<int, array<int, int>|false>
+   */
+  protected array $instantiatedClasses = [];
+
+  /**
    * Constructs a NamedArgumentFinder.
    */
   public function __construct() {
@@ -378,6 +380,7 @@ final class NamedArgumentFinder {
 
     $unpacking_openers = [];
     $this->innermostCalls = [];
+    $this->instantiatedClasses = [];
     $this->calls = [];
     $this->unpackingCalls = [];
     $this->hasHiddenCalls = FALSE;
@@ -485,7 +488,7 @@ final class NamedArgumentFinder {
         continue;
       }
 
-      $next_ptr = (int) $phpcs_file->findNext(self::EMPTY_TOKENS, $ptr + 1, NULL, TRUE);
+      $next_ptr = (int) $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $ptr + 1, NULL, TRUE);
       $next_code = $phpcs_file->getTokens()[$next_ptr]['code'];
 
       // A closure has parentheses after 'use', and a relative name has a
@@ -657,7 +660,7 @@ final class NamedArgumentFinder {
       return;
     }
 
-    $opener = $phpcs_file->findNext(self::EMPTY_TOKENS, $ptr + 1, NULL, TRUE);
+    $opener = $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $ptr + 1, NULL, TRUE);
 
     // An import can give the function another name.
     if ($opener === FALSE || $tokens[$opener]['code'] !== T_OPEN_PARENTHESIS) {
@@ -692,10 +695,10 @@ final class NamedArgumentFinder {
    *   The position of any T_AS token.
    */
   protected function loadAlias(File $phpcs_file, int $ptr): void {
-    $alias_ptr = $phpcs_file->findNext([...self::EMPTY_TOKENS, T_PUBLIC, T_PROTECTED, T_PRIVATE, T_FINAL], $ptr + 1, NULL, TRUE);
+    $alias_ptr = $phpcs_file->findNext([...ClassLikeParser::EMPTY_TOKENS, T_PUBLIC, T_PROTECTED, T_PRIVATE, T_FINAL], $ptr + 1, NULL, TRUE);
 
     if ($alias_ptr !== FALSE && $phpcs_file->getTokens()[$alias_ptr]['code'] === T_SEMICOLON) {
-      $alias_ptr = $phpcs_file->findPrevious(self::EMPTY_TOKENS, $ptr - 1, NULL, TRUE);
+      $alias_ptr = $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $ptr - 1, NULL, TRUE);
     }
 
     if ($alias_ptr !== FALSE && $this->findEnclosingClass($phpcs_file, $ptr) !== NULL) {
@@ -769,12 +772,12 @@ final class NamedArgumentFinder {
    */
   protected function splitItems(File $phpcs_file, int $opener, int $closer): array {
     $items = [];
-    $start_ptr = $phpcs_file->findNext(self::EMPTY_TOKENS, $opener + 1, $closer, TRUE);
+    $start_ptr = $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $opener + 1, $closer, TRUE);
 
     while ($start_ptr !== FALSE) {
       $end_ptr = $this->findOutsideBrackets($phpcs_file, T_COMMA, $start_ptr, $closer) ?? $closer;
       $items[] = [$start_ptr, $end_ptr];
-      $start_ptr = $phpcs_file->findNext(self::EMPTY_TOKENS, $end_ptr + 1, $closer, TRUE);
+      $start_ptr = $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $end_ptr + 1, $closer, TRUE);
     }
 
     return $items;
@@ -829,12 +832,12 @@ final class NamedArgumentFinder {
    */
   protected function isList(File $phpcs_file, int $start, int $end): bool {
     $tokens = $phpcs_file->getTokens();
-    $first_ptr = (int) $phpcs_file->findNext(self::EMPTY_TOKENS, $start, $end, TRUE);
+    $first_ptr = (int) $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $start, $end, TRUE);
     $opener = $tokens[$first_ptr]['code'] === T_ARRAY ? $tokens[$first_ptr]['parenthesis_opener'] ?? NULL : $first_ptr;
     $is_array = $opener !== NULL && ($opener !== $first_ptr || $tokens[$first_ptr]['code'] === T_OPEN_SHORT_ARRAY);
     $closer = $is_array ? $tokens[$opener]['parenthesis_closer'] ?? $tokens[$opener]['bracket_closer'] ?? NULL : NULL;
 
-    if ($closer === NULL || $phpcs_file->findNext(self::EMPTY_TOKENS, $closer + 1, $end, TRUE) !== FALSE) {
+    if ($closer === NULL || $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $closer + 1, $end, TRUE) !== FALSE) {
       return FALSE;
     }
 
@@ -844,7 +847,7 @@ final class NamedArgumentFinder {
       }
 
       $arrow_ptr = $this->findOutsideBrackets($phpcs_file, T_DOUBLE_ARROW, $item_ptr, $item_end_ptr);
-      $is_number = $tokens[$item_ptr]['code'] === T_LNUMBER && $phpcs_file->findNext(self::EMPTY_TOKENS, $item_ptr + 1, NULL, TRUE) === $arrow_ptr;
+      $is_number = $tokens[$item_ptr]['code'] === T_LNUMBER && $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $item_ptr + 1, NULL, TRUE) === $arrow_ptr;
 
       if ($arrow_ptr !== NULL && !$is_number) {
         return FALSE;
@@ -866,7 +869,7 @@ final class NamedArgumentFinder {
    *   TRUE for 'name(...)'.
    */
   protected function isFirstClassCallable(File $phpcs_file, int $ptr): bool {
-    $next_ptr = $phpcs_file->findNext(self::EMPTY_TOKENS, $ptr + 1, NULL, TRUE);
+    $next_ptr = $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $ptr + 1, NULL, TRUE);
 
     return $next_ptr !== FALSE && $phpcs_file->getTokens()[$next_ptr]['code'] === T_CLOSE_PARENTHESIS;
   }
@@ -961,26 +964,33 @@ final class NamedArgumentFinder {
       return FALSE;
     }
 
-    return !isset($this->findReachedFunctions($phpcs_file, $opener)[$function_ptr]) || $this->isForeignInstantiation($phpcs_file, $opener);
+    if (!isset($this->findReachedFunctions($phpcs_file, $opener)[$function_ptr])) {
+      return TRUE;
+    }
+
+    $this->instantiatedClasses[$opener] ??= $this->findInstantiatedClasses($phpcs_file, $opener);
+    $class_ptr = (int) array_key_last($phpcs_file->getTokens()[$function_ptr]['conditions']);
+
+    return $this->instantiatedClasses[$opener] !== FALSE && !isset($this->instantiatedClasses[$opener][$class_ptr]);
   }
 
   /**
-   * Checks if a call runs the constructor of a class of another file.
+   * Finds the class-likes whose constructor a call can run.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
    * @param int $opener
    *   The position of the opening parenthesis of the call.
    *
-   * @return bool
-   *   TRUE for 'new Name()' and 'parent::__construct()' when the file does not
-   *   declare the class.
+   * @return array<int, int>|false
+   *   Positions of the class, its descendants and their ancestors in the file,
+   *   as array keys. FALSE when the call names no class.
    */
-  protected function isForeignInstantiation(File $phpcs_file, int $opener): bool {
+  protected function findInstantiatedClasses(File $phpcs_file, int $opener): array|false {
     $tokens = $phpcs_file->getTokens();
-    $callee_ptr = (int) $phpcs_file->findPrevious(self::EMPTY_TOKENS, $opener - 1, NULL, TRUE);
+    $callee_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $opener - 1, NULL, TRUE);
     $name_ptr = $this->findNameStart($phpcs_file, $callee_ptr);
-    $prev_ptr = (int) $phpcs_file->findPrevious(self::EMPTY_TOKENS, $name_ptr - 1, NULL, TRUE);
+    $prev_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $name_ptr - 1, NULL, TRUE);
     $name = $phpcs_file->getTokensAsString($name_ptr, $callee_ptr - $name_ptr + 1);
 
     if ($tokens[$prev_ptr]['code'] === T_DOUBLE_COLON && strtolower($name) === '__construct') {
@@ -990,15 +1000,27 @@ final class NamedArgumentFinder {
       return FALSE;
     }
 
-    if (strtolower($name) === 'parent') {
-      $class_name = $this->parents[(int) $this->findCallingClass($phpcs_file, $name_ptr)] ?? NULL;
-
-      return $class_name !== NULL && $this->findClasses($class_name) === [];
+    if ($name === '') {
+      return FALSE;
     }
 
-    $is_name = !in_array(strtolower($name), ['', 'self', 'static'], TRUE);
+    if (in_array(strtolower($name), ['self', 'static', 'parent'], TRUE)) {
+      $class_ptr = $this->findCallingClass($phpcs_file, $name_ptr);
 
-    return $is_name && $this->findClasses($this->resolveNames($phpcs_file, $name_ptr, $name, FALSE)[0]) === [];
+      if ($class_ptr === NULL) {
+        return FALSE;
+      }
+
+      $class_name = strtolower($name) === 'parent' ? $this->parents[$class_ptr] ?? NULL : NULL;
+      $class_ptrs = $class_name === NULL ? [$class_ptr] : $this->findClasses($class_name);
+    }
+    else {
+      $class_ptrs = $this->findClasses($this->resolveNames($phpcs_file, $name_ptr, $name, FALSE)[0]);
+    }
+
+    $class_ptrs = [...$class_ptrs, ...$this->findRelatives($this->children, ...$class_ptrs)];
+
+    return array_flip([...$class_ptrs, ...$this->findRelatives($this->ancestors, ...$class_ptrs)]);
   }
 
   /**
@@ -1082,7 +1104,7 @@ final class NamedArgumentFinder {
    */
   protected function isCall(File $phpcs_file, int $opener): bool {
     $tokens = $phpcs_file->getTokens();
-    $prev_ptr = (int) $phpcs_file->findPrevious(self::EMPTY_TOKENS, $opener - 1, NULL, TRUE);
+    $prev_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $opener - 1, NULL, TRUE);
 
     return !$this->isOwned($phpcs_file, $opener) && in_array($tokens[$prev_ptr]['code'], self::CALLEE_TOKENS, TRUE);
   }
@@ -1126,7 +1148,7 @@ final class NamedArgumentFinder {
     for ($ptr = $opener + 1; $ptr < $tokens[$opener]['parenthesis_closer']; $ptr++) {
       // The parentheses of 'name(...)' are a part of the callable.
       if ($ptr > $nested_closer && $tokens[$ptr]['code'] === T_OPEN_PARENTHESIS && $this->isCall($phpcs_file, $ptr)) {
-        $next_ptr = (int) $phpcs_file->findNext(self::EMPTY_TOKENS, $ptr + 1, NULL, TRUE);
+        $next_ptr = (int) $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $ptr + 1, NULL, TRUE);
         $is_callable = $tokens[$next_ptr]['code'] === T_ELLIPSIS && $this->isFirstClassCallable($phpcs_file, $next_ptr);
         $nested_closer = $is_callable ? $nested_closer : $tokens[$ptr]['parenthesis_closer'];
       }
@@ -1134,7 +1156,7 @@ final class NamedArgumentFinder {
       $name = match ($tokens[$ptr]['code']) {
         T_CONSTANT_ENCAPSED_STRING => trim($tokens[$ptr]['content'], '\'"'),
         T_ELLIPSIS => $this->readFirstClassCallable($phpcs_file, $ptr),
-        T_DOUBLE_COLON => $phpcs_file->findNext(T_STRING, $ptr + 1, $ptr + 2, FALSE, 'class') === FALSE ? '' : '::class',
+        T_DOUBLE_COLON => $this->isClassNameConstant($phpcs_file, $ptr) ? '::class' : '',
         default => '',
       };
 
@@ -1145,6 +1167,23 @@ final class NamedArgumentFinder {
     }
 
     return $names;
+  }
+
+  /**
+   * Checks if a double colon belongs to a class name constant.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the T_DOUBLE_COLON token.
+   *
+   * @return bool
+   *   TRUE for 'Name::class'.
+   */
+  protected function isClassNameConstant(File $phpcs_file, int $ptr): bool {
+    $next_ptr = (int) $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $ptr + 1, NULL, TRUE);
+
+    return strtolower($phpcs_file->getTokens()[$next_ptr]['content']) === 'class';
   }
 
   /**
@@ -1166,7 +1205,7 @@ final class NamedArgumentFinder {
 
     $opener = (int) $phpcs_file->findPrevious(T_OPEN_PARENTHESIS, $ptr - 1);
 
-    return $phpcs_file->getTokens()[(int) $phpcs_file->findPrevious(self::EMPTY_TOKENS, $opener - 1, NULL, TRUE)]['content'];
+    return $phpcs_file->getTokens()[(int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $opener - 1, NULL, TRUE)]['content'];
   }
 
   /**
@@ -1203,9 +1242,9 @@ final class NamedArgumentFinder {
    */
   protected function resolveCall(File $phpcs_file, int $opener): ?array {
     $tokens = $phpcs_file->getTokens();
-    $callee_ptr = (int) $phpcs_file->findPrevious(self::EMPTY_TOKENS, $opener - 1, NULL, TRUE);
+    $callee_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $opener - 1, NULL, TRUE);
     $name_ptr = $this->findNameStart($phpcs_file, $callee_ptr);
-    $prev_ptr = (int) $phpcs_file->findPrevious(self::EMPTY_TOKENS, $name_ptr - 1, NULL, TRUE);
+    $prev_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $name_ptr - 1, NULL, TRUE);
 
     if ($tokens[$callee_ptr]['code'] === T_ANON_CLASS) {
       return $this->findReachedMethods($phpcs_file, '__construct', $callee_ptr, '');
@@ -1262,7 +1301,7 @@ final class NamedArgumentFinder {
    */
   protected function isInstantiation(File $phpcs_file, int $callee_ptr): bool {
     $expression_tokens = [
-      ...self::EMPTY_TOKENS,
+      ...ClassLikeParser::EMPTY_TOKENS,
       ...self::REFERENCE_TOKENS,
       ...self::MEMBER_TOKENS,
       T_VARIABLE,
@@ -1289,7 +1328,7 @@ final class NamedArgumentFinder {
    */
   protected function readReference(File $phpcs_file, int $operator_ptr): ?string {
     $tokens = $phpcs_file->getTokens();
-    $end_ptr = (int) $phpcs_file->findPrevious(self::EMPTY_TOKENS, $operator_ptr - 1, NULL, TRUE);
+    $end_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $operator_ptr - 1, NULL, TRUE);
 
     if ($tokens[$operator_ptr]['code'] !== T_DOUBLE_COLON) {
       return $tokens[$end_ptr]['content'] === '$this' ? '$this' : NULL;
@@ -1300,7 +1339,7 @@ final class NamedArgumentFinder {
     }
 
     $start_ptr = $this->findNameStart($phpcs_file, $end_ptr);
-    $prev_ptr = (int) $phpcs_file->findPrevious(self::EMPTY_TOKENS, $start_ptr - 1, NULL, TRUE);
+    $prev_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $start_ptr - 1, NULL, TRUE);
 
     return in_array($tokens[$prev_ptr]['code'], self::MEMBER_TOKENS, TRUE) ? NULL : $phpcs_file->getTokensAsString($start_ptr, $end_ptr - $start_ptr + 1);
   }

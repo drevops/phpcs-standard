@@ -20,25 +20,6 @@ final class DataProviderFinder {
   protected const string ATTRIBUTE_CLASS = DataProvider::class;
 
   /**
-   * Tokens without a meaning for the code.
-   */
-  protected const array EMPTY_TOKENS = [
-    T_WHITESPACE,
-    T_COMMENT,
-    T_DOC_COMMENT_OPEN_TAG,
-    T_DOC_COMMENT_CLOSE_TAG,
-    T_DOC_COMMENT_WHITESPACE,
-    T_DOC_COMMENT_STAR,
-    T_DOC_COMMENT_STRING,
-    T_DOC_COMMENT_TAG,
-    T_PHPCS_ENABLE,
-    T_PHPCS_DISABLE,
-    T_PHPCS_SET,
-    T_PHPCS_IGNORE,
-    T_PHPCS_IGNORE_FILE,
-  ];
-
-  /**
    * Modifiers of a method.
    */
   protected const array MODIFIER_TOKENS = [T_PUBLIC, T_PROTECTED, T_PRIVATE, T_STATIC, T_FINAL, T_ABSTRACT];
@@ -77,7 +58,7 @@ final class DataProviderFinder {
         $has_docblock = TRUE;
         $ptr = $token['comment_opener'];
       }
-      elseif (!in_array($token['code'], [...self::EMPTY_TOKENS, ...self::MODIFIER_TOKENS], TRUE)) {
+      elseif (!in_array($token['code'], [...ClassLikeParser::EMPTY_TOKENS, ...self::MODIFIER_TOKENS], TRUE)) {
         break;
       }
     }
@@ -195,18 +176,18 @@ final class DataProviderFinder {
    */
   protected function findNameArgument(File $phpcs_file, int $opener, int $closer): ?int {
     $tokens = $phpcs_file->getTokens();
-    $name_ptr = $phpcs_file->findNext(self::EMPTY_TOKENS, $opener + 1, $closer, TRUE);
+    $name_ptr = $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $opener + 1, $closer, TRUE);
 
     if ($name_ptr !== FALSE && $tokens[$name_ptr]['code'] === T_PARAM_NAME) {
       $label_ptr = $phpcs_file->findNext(T_PARAM_NAME, $name_ptr, $closer, FALSE, 'methodName');
-      $name_ptr = $label_ptr === FALSE ? FALSE : $phpcs_file->findNext([...self::EMPTY_TOKENS, T_COLON], $label_ptr + 1, $closer, TRUE);
+      $name_ptr = $label_ptr === FALSE ? FALSE : $phpcs_file->findNext([...ClassLikeParser::EMPTY_TOKENS, T_COLON], $label_ptr + 1, $closer, TRUE);
     }
 
     if ($name_ptr === FALSE || $tokens[$name_ptr]['code'] !== T_CONSTANT_ENCAPSED_STRING) {
       return NULL;
     }
 
-    $next_ptr = $phpcs_file->findNext(self::EMPTY_TOKENS, $name_ptr + 1, $closer, TRUE);
+    $next_ptr = $phpcs_file->findNext(ClassLikeParser::EMPTY_TOKENS, $name_ptr + 1, $closer, TRUE);
 
     return $next_ptr === FALSE || $tokens[$next_ptr]['code'] === T_COMMA ? $name_ptr : NULL;
   }
