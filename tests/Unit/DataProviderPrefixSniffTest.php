@@ -27,7 +27,6 @@ class DataProviderPrefixSniffTest extends UnitTestCase {
   protected function setUp(): void {
     parent::setUp();
 
-    // Configure to run only DataProviderPrefix sniff.
     $this->config->sniffs = ['DrevOps.TestingPractices.DataProviderPrefix'];
     $this->ruleset = new Ruleset($this->config);
     $this->sniff = new DataProviderPrefixSniff();
@@ -194,7 +193,6 @@ PHP;
     $result = $method->invoke($this->sniff, $file);
     $this->assertIsArray($result);
 
-    // Should only find localProvider, not ExternalClass::providerData.
     $this->assertArrayNotHasKey('ExternalClass::providerData', $result);
     $this->assertArrayHasKey('localProvider', $result);
   }
@@ -310,7 +308,6 @@ PHP;
     $file = $this->processCode($code);
     $errors = $file->getErrors();
 
-    // Should not have any errors.
     $this->assertEmpty($errors);
   }
 
@@ -335,10 +332,8 @@ PHP;
     $file = $this->processCode($code);
     $errors = $file->getErrors();
 
-    // Should have one error.
     $this->assertNotEmpty($errors);
 
-    // Check error message.
     $error_messages = [];
     foreach ($errors as $line_errors) {
       foreach ($line_errors as $column_errors) {
@@ -375,7 +370,6 @@ PHP;
     $file = $this->processCode($code);
     $errors = $file->getErrors();
 
-    // Should not have any errors because it's not a test class.
     $this->assertEmpty($errors);
   }
 
@@ -409,7 +403,6 @@ PHP;
     $file = $this->processCode($code);
     $errors = $file->getErrors();
 
-    // Should have two errors.
     $this->assertNotEmpty($errors);
 
     $error_messages = [];
@@ -444,7 +437,6 @@ PHP;
     $file = $this->processCode($code);
     $errors = $file->getErrors();
 
-    // Should not have any errors because methods are not data providers.
     $this->assertEmpty($errors);
   }
 
@@ -551,7 +543,6 @@ PHP;
     $file = $this->processCode($code);
     $errors = $file->getErrors();
 
-    // Should not have errors for closures.
     $this->assertEmpty($errors);
   }
 

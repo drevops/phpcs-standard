@@ -183,7 +183,6 @@ abstract class AbstractVariableNamingSniff implements Sniff {
    *   Converted name in snake_case.
    */
   protected function toSnakeCase(string $name): string {
-    // Remove leading underscores.
     $name = ltrim($name, '_');
 
     // Insert underscores before uppercase letters.
@@ -192,13 +191,9 @@ abstract class AbstractVariableNamingSniff implements Sniff {
       $name = (string) preg_replace('/([a-zA-Z0-9])([A-Z])/', '$1_$2', $name, -1, $count);
     } while ($count > 0);
 
-    // Lowercase everything.
     $name = strtolower($name);
 
-    // Replace multiple consecutive underscores with single underscore.
-    $name = (string) preg_replace('/_+/', '_', $name);
-
-    return $name;
+    return (string) preg_replace('/_+/', '_', $name);
   }
 
   /**
@@ -211,10 +206,8 @@ abstract class AbstractVariableNamingSniff implements Sniff {
    *   Converted name in camelCase.
    */
   protected function toCamelCase(string $name): string {
-    // Remove leading underscores.
     $name = ltrim($name, '_');
 
-    // Split on underscores and capitalize each part except the first.
     $parts = explode('_', $name);
     $first = strtolower(array_shift($parts));
     $rest = array_map(ucfirst(...), array_map(strtolower(...), $parts));
@@ -466,11 +459,9 @@ abstract class AbstractVariableNamingSniff implements Sniff {
   protected function isStaticPropertyAccess(File $phpcs_file, int $stack_ptr): bool {
     $tokens = $phpcs_file->getTokens();
 
-    // Find the previous non-whitespace token.
     $prev_token = $phpcs_file->findPrevious(T_WHITESPACE, $stack_ptr - 1, NULL, TRUE);
 
     if ($prev_token !== FALSE) {
-      // If preceded by :: (T_DOUBLE_COLON), it's a static property access.
       return $tokens[$prev_token]['code'] === T_DOUBLE_COLON;
     }
 
@@ -514,14 +505,13 @@ abstract class AbstractVariableNamingSniff implements Sniff {
    *   The position of the variable token.
    * @param bool $include_usage_in_body
    *   Whether a use of a parameter in a body counts as a parameter.
-   *   TRUE: Consider both declaration and usage (for LocalVariableSniff).
-   *   FALSE: Only check declaration in signature (for ParameterSniff).
+   *   TRUE: Consider both declaration and usage.
+   *   FALSE: Only check declaration in signature.
    *
    * @return bool
    *   TRUE if parameter, FALSE otherwise.
    */
   protected function isParameter(File $phpcs_file, int $stack_ptr, bool $include_usage_in_body = FALSE): bool {
-    // Check if preceded by visibility modifier (promoted property).
     if ($this->isPromotedProperty($phpcs_file, $stack_ptr)) {
       return FALSE;
     }
@@ -967,7 +957,6 @@ abstract class AbstractVariableNamingSniff implements Sniff {
         continue;
       }
 
-      // Hit a non-whitespace, non-comment token — stop.
       break;
     }
 
@@ -1015,11 +1004,9 @@ abstract class AbstractVariableNamingSniff implements Sniff {
       }
     }
 
-    // Count distinct $variable references in the eligible comment text.
     preg_match_all('/\$[a-zA-Z_]\w*/', $all_text, $matches);
     $unique_vars = array_unique($matches[0]);
     if (count($unique_vars) > 1) {
-      // Multiple variables in comment — skip (requires manual fix).
       return;
     }
 
@@ -1030,7 +1017,6 @@ abstract class AbstractVariableNamingSniff implements Sniff {
       $code = $token['code'];
       $content = $token['content'];
 
-      // Check if this token type matches the configured fix types.
       $is_doc = ($code === T_DOC_COMMENT_STRING);
       $is_inline = ($code === T_COMMENT);
 
@@ -1042,7 +1028,6 @@ abstract class AbstractVariableNamingSniff implements Sniff {
         continue;
       }
 
-      // Only process tokens that can contain variable references.
       if (!$is_doc && !$is_inline) {
         continue;
       }

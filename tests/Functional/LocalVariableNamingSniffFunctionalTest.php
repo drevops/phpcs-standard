@@ -181,7 +181,7 @@ class LocalVariableNamingSniffFunctionalTest extends FunctionalTestCase {
           'fixable' => TRUE,
         ],
         // Valid cases: validDocComment, validInlineComment, validNoComment,
-        // docCommentOnValidVariable — no violations expected (not listed here).
+        // docCommentOnValidVariable. They give no violations.
       ]
     );
   }
@@ -202,18 +202,14 @@ class LocalVariableNamingSniffFunctionalTest extends FunctionalTestCase {
       'DrevOps.NamingConventions.LocalVariableNaming'
     );
 
-    // Doc comments should be fixed.
     $this->assertStringContainsString('@var \SomeClass $module_handler */', $fixed);
     $this->assertStringContainsString('@var \Drupal\Core\Extension\ModuleHandler $module_handler */', $fixed);
     $this->assertStringContainsString('@var \Very\Long\Namespace\Path\To\SomeClass $module_handler */', $fixed);
 
-    // Multi-line doc comment should be fixed.
     $this->assertStringContainsString('@var \Drupal\Core\Extension\ModuleHandler $module_handler', $fixed);
 
-    // Mixed: doc comment var should be fixed.
     $this->assertStringContainsString('@var \SomeClass $first_handler */', $fixed);
 
-    // These comments should never be modified.
     $this->assertStringContainsString('// $moduleHandler holds the module handler.', $fixed);
     $this->assertStringContainsString('/* $moduleHandler holds the module handler. */', $fixed);
     $this->assertStringContainsString('// $secondHandler holds the second handler.', $fixed);

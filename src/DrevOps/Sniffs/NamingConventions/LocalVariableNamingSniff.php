@@ -44,22 +44,18 @@ final class LocalVariableNamingSniff extends AbstractVariableNamingSniff {
     $tokens = $phpcsFile->getTokens();
     $var_name = ltrim($tokens[$stackPtr]['content'] ?? '', '$');
 
-    // Skip reserved variables (superglobals, $this, etc.).
     if ($this->isReserved($var_name)) {
       return;
     }
 
-    // Skip variables with leading underscores (e.g., $_static_value).
     if ($this->hasLeadingUnderscore($var_name)) {
       return;
     }
 
-    // Skip static property accesses (self::$prop, static::$prop, etc.).
     if ($this->isStaticPropertyAccess($phpcsFile, $stackPtr)) {
       return;
     }
 
-    // Skip class/trait properties - we only check local variables.
     if ($this->isProperty($phpcsFile, $stackPtr)) {
       return;
     }
@@ -70,13 +66,11 @@ final class LocalVariableNamingSniff extends AbstractVariableNamingSniff {
       return;
     }
 
-    // Check if the variable name follows the configured format.
     if (!$this->isValidFormat($var_name)) {
       $suggestion = $this->toFormat($var_name);
       $error = 'Variable "$%s" is not in %s format; try "$%s"';
       $data = [$var_name, $this->format, $suggestion];
 
-      // Determine the error code based on the configured format.
       $error_code = ($this->format === 'snakeCase') ?
         self::CODE_VARIABLE_NOT_SNAKE_CASE :
         self::CODE_VARIABLE_NOT_CAMEL_CASE;
@@ -98,12 +92,9 @@ final class LocalVariableNamingSniff extends AbstractVariableNamingSniff {
       );
 
       // @codeCoverageIgnoreStart
-      // Auto-fix code only executes when running phpcbf (PHP Code Beautifier
-      // and Fixer). Unit tests only check for error detection, not fixing.
       if ($fix === TRUE) {
         $this->applyRenames($phpcsFile, $renames);
 
-        // Fix variable references in preceding comments.
         $comment_tokens = $this->findPrecedingComment($phpcsFile, $stackPtr);
         $this->fixCommentVariable($phpcsFile, $comment_tokens, $var_name, $suggestion, $this->fixCommentTypes);
       }

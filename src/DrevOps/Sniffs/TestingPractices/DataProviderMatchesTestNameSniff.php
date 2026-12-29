@@ -40,12 +40,10 @@ class DataProviderMatchesTestNameSniff implements Sniff {
    * {@inheritdoc}
    */
   public function process(File $phpcsFile, $stackPtr): void {
-    // Skip if not in a test class.
     if (!$this->isTestClass($phpcsFile, $stackPtr)) {
       return;
     }
 
-    // Get the method name.
     $method_name_ptr = $phpcsFile->findNext(T_STRING, $stackPtr + 1, $stackPtr + 3);
     // @codeCoverageIgnoreStart
     if ($method_name_ptr === FALSE) {
@@ -54,24 +52,19 @@ class DataProviderMatchesTestNameSniff implements Sniff {
     // @codeCoverageIgnoreEnd
     $method_name = $phpcsFile->getTokens()[$method_name_ptr]['content'];
 
-    // Skip if not a test method.
     if (!$this->isTestMethod($method_name)) {
       return;
     }
 
-    // Extract test name (remove "test" prefix).
     $test_name = $this->extractTestName($method_name);
 
-    // Find data provider annotation or attribute.
     $provider_name = $this->findDataProviderAnnotation($phpcsFile, $stackPtr);
     $provider_name ??= $this->findDataProviderAttribute($phpcsFile, $stackPtr);
 
-    // Skip if no provider found or external provider.
     if ($provider_name === NULL) {
       return;
     }
 
-    // Check if provider name matches test name.
     if (!$this->providerMatchesTest($provider_name, $test_name)) {
       $error = 'Data provider method "%s" does not match test method "%s". Expected provider name to end with "%s"';
       $data = [$this->toPrintable($provider_name), $method_name, $test_name];
@@ -93,13 +86,11 @@ class DataProviderMatchesTestNameSniff implements Sniff {
   private function isTestClass(File $phpcs_file, int $stack_ptr): bool {
     $tokens = $phpcs_file->getTokens();
 
-    // Find the class token.
     $class_ptr = $phpcs_file->findPrevious(T_CLASS, $stack_ptr);
     if ($class_ptr === FALSE) {
       return FALSE;
     }
 
-    // Get the class name.
     $class_name_ptr = $phpcs_file->findNext(T_STRING, $class_ptr + 1, $class_ptr + 3);
     // @codeCoverageIgnoreStart
     if ($class_name_ptr === FALSE) {
@@ -108,12 +99,10 @@ class DataProviderMatchesTestNameSniff implements Sniff {
     // @codeCoverageIgnoreEnd
     $class_name = $tokens[$class_name_ptr]['content'];
 
-    // Check if class name ends with Test or TestCase.
     if (preg_match('/Test(Case)?$/', $class_name) === 1) {
       return TRUE;
     }
 
-    // Check if class extends TestCase or similar.
     // @codeCoverageIgnoreStart
     $extends_ptr = $phpcs_file->findNext(T_EXTENDS, $class_ptr + 1, $tokens[$class_ptr]['scope_opener']);
     if ($extends_ptr !== FALSE) {
@@ -140,7 +129,6 @@ class DataProviderMatchesTestNameSniff implements Sniff {
    *   TRUE if the method is a test method, FALSE otherwise.
    */
   private function isTestMethod(string $method_name): bool {
-    // Test methods must start with "test" followed by uppercase letter.
     return preg_match('/^test[A-Z]/', $method_name) === 1;
   }
 
@@ -171,7 +159,6 @@ class DataProviderMatchesTestNameSniff implements Sniff {
   private function findDataProviderAnnotation(File $phpcs_file, int $function_ptr): ?string {
     $tokens = $phpcs_file->getTokens();
 
-    // Search backward for docblock before function.
     $comment_end = $phpcs_file->findPrevious(T_DOC_COMMENT_CLOSE_TAG, $function_ptr - 1);
     if ($comment_end === FALSE) {
       return NULL;
@@ -183,7 +170,6 @@ class DataProviderMatchesTestNameSniff implements Sniff {
       return NULL;
     }
     // @codeCoverageIgnoreEnd
-    // Look for @dataProvider tag in the docblock.
     for ($i = $comment_start; $i <= $comment_end; $i++) {
       // @codeCoverageIgnoreStart
       if ($tokens[$i]['code'] !== T_DOC_COMMENT_TAG) {
@@ -194,7 +180,6 @@ class DataProviderMatchesTestNameSniff implements Sniff {
         continue;
       }
       // @codeCoverageIgnoreEnd
-      // Find the method name after the tag.
       $string_ptr = $phpcs_file->findNext(T_DOC_COMMENT_STRING, $i + 1, $i + 3);
       // @codeCoverageIgnoreStart
       if ($string_ptr === FALSE) {
@@ -230,7 +215,6 @@ class DataProviderMatchesTestNameSniff implements Sniff {
   private function findDataProviderAttribute(File $phpcs_file, int $function_ptr): ?string {
     $tokens = $phpcs_file->getTokens();
 
-    // Search backward for attribute before function.
     $attribute_ptr = $phpcs_file->findPrevious(T_ATTRIBUTE, $function_ptr - 1);
     if ($attribute_ptr === FALSE) {
       return NULL;
@@ -242,28 +226,24 @@ class DataProviderMatchesTestNameSniff implements Sniff {
       return NULL;
     }
     // @codeCoverageIgnoreEnd
-    // Find the attribute name.
     $name_ptr = $phpcs_file->findNext(T_STRING, $attribute_ptr + 1, $function_ptr);
     // @codeCoverageIgnoreStart
     if ($name_ptr === FALSE || $tokens[$name_ptr]['content'] !== 'DataProvider') {
       return NULL;
     }
     // @codeCoverageIgnoreEnd
-    // Find the opening parenthesis of attribute.
     $open_paren = $phpcs_file->findNext(T_OPEN_PARENTHESIS, $name_ptr + 1, $function_ptr);
     // @codeCoverageIgnoreStart
     if ($open_paren === FALSE) {
       return NULL;
     }
     // @codeCoverageIgnoreEnd
-    // Find the string inside attribute (provider method name).
     $string_ptr = $phpcs_file->findNext(T_CONSTANT_ENCAPSED_STRING, $open_paren + 1, $function_ptr);
     // @codeCoverageIgnoreStart
     if ($string_ptr === FALSE) {
       return NULL;
     }
     // @codeCoverageIgnoreEnd
-    // Extract method name from string (remove quotes).
     $method_name = trim($tokens[$string_ptr]['content'], '\'"');
 
     // Skip external providers (ClassName::methodName).
@@ -301,7 +281,6 @@ class DataProviderMatchesTestNameSniff implements Sniff {
    *   TRUE if provider ends with exact test name, FALSE otherwise.
    */
   private function providerMatchesTest(string $provider_name, string $test_name): bool {
-    // Provider name must end with exact test name (case-sensitive).
     return str_ends_with($provider_name, $test_name);
   }
 

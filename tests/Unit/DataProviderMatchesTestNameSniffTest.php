@@ -26,7 +26,6 @@ class DataProviderMatchesTestNameSniffTest extends UnitTestCase {
   protected function setUp(): void {
     parent::setUp();
 
-    // Configure to run only DataProviderMatchesTestName sniff.
     $this->config->sniffs = ['DrevOps.TestingPractices.DataProviderMatchesTestName'];
     $this->ruleset = new Ruleset($this->config);
     $this->sniff = new DataProviderMatchesTestNameSniff();
@@ -361,7 +360,6 @@ PHP;
     $reflection = new \ReflectionClass($this->sniff);
     $method = $reflection->getMethod('findDataProviderAnnotation');
 
-    // This should still work with single-line doc comments.
     $result = $method->invoke($this->sniff, $file, $function_ptr);
     $this->assertEquals('dataProviderTest', $result);
   }

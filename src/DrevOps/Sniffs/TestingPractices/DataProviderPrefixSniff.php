@@ -58,25 +58,21 @@ class DataProviderPrefixSniff implements Sniff {
    * {@inheritdoc}
    */
   public function process(File $phpcsFile, $stackPtr): void {
-    // Reset cache if processing a new file.
     if ($this->currentFile !== $phpcsFile) {
       $this->currentFile = $phpcsFile;
       $this->dataProvidersCached = FALSE;
       $this->dataProviders = [];
     }
 
-    // Skip if not in a test class.
     if (!$this->isTestClass($phpcsFile, $stackPtr)) {
       return;
     }
 
-    // Build cache of data providers on first function.
     if (!$this->dataProvidersCached) {
       $this->dataProviders = $this->findDataProviders($phpcsFile);
       $this->dataProvidersCached = TRUE;
     }
 
-    // Get the function name.
     $function_name_ptr = $phpcsFile->findNext(T_STRING, $stackPtr + 1, $stackPtr + 3);
     // @codeCoverageIgnoreStart
     // Anonymous functions/closures don't have names. This is defensive code
@@ -87,17 +83,14 @@ class DataProviderPrefixSniff implements Sniff {
     // @codeCoverageIgnoreEnd
     $function_name = $phpcsFile->getTokens()[$function_name_ptr]['content'];
 
-    // Check if this method is a data provider.
     if (!isset($this->dataProviders[$function_name])) {
       return;
     }
 
-    // Check if the name starts with the correct prefix.
     if ($this->hasCorrectPrefix($function_name)) {
       return;
     }
 
-    // Suggest a new name.
     $suggested_name = $this->suggestName($function_name);
 
     $error = 'Data provider method "%s" should start with prefix "%s", suggested name: "%s"';
@@ -135,13 +128,11 @@ class DataProviderPrefixSniff implements Sniff {
   private function isTestClass(File $phpcs_file, int $stack_ptr): bool {
     $tokens = $phpcs_file->getTokens();
 
-    // Find the class token.
     $class_ptr = $phpcs_file->findPrevious(T_CLASS, $stack_ptr);
     if ($class_ptr === FALSE) {
       return FALSE;
     }
 
-    // Get the class name.
     $class_name_ptr = $phpcs_file->findNext(T_STRING, $class_ptr + 1, $class_ptr + 3);
     // @codeCoverageIgnoreStart
     // PHPCS always sets class names for valid class tokens. This check is
@@ -152,12 +143,10 @@ class DataProviderPrefixSniff implements Sniff {
     // @codeCoverageIgnoreEnd
     $class_name = $tokens[$class_name_ptr]['content'];
 
-    // Check if class name ends with Test or TestCase.
     if (preg_match('/Test(Case)?$/', $class_name) === 1) {
       return TRUE;
     }
 
-    // Check if class extends TestCase or similar.
     $extends_ptr = $phpcs_file->findNext(T_EXTENDS, $class_ptr + 1, $tokens[$class_ptr]['scope_opener']);
     if ($extends_ptr !== FALSE) {
       $parent_class_ptr = $phpcs_file->findNext(T_STRING, $extends_ptr + 1, $tokens[$class_ptr]['scope_opener']);
@@ -185,7 +174,6 @@ class DataProviderPrefixSniff implements Sniff {
     $tokens = $phpcs_file->getTokens();
     $providers = [];
 
-    // Search for @dataProvider annotations in doc comments.
     for ($i = 0; $i < $phpcs_file->numTokens; $i++) {
       if ($tokens[$i]['code'] !== T_DOC_COMMENT_TAG) {
         continue;
@@ -195,7 +183,6 @@ class DataProviderPrefixSniff implements Sniff {
         continue;
       }
 
-      // Find the method name after the tag.
       $string_ptr = $phpcs_file->findNext(T_DOC_COMMENT_STRING, $i + 1, $i + 3);
       if ($string_ptr === FALSE) {
         continue;
@@ -203,8 +190,6 @@ class DataProviderPrefixSniff implements Sniff {
 
       $method_name = trim($tokens[$string_ptr]['content']);
 
-      // Handle method names that might include class references.
-      // E.g., "ClassName::methodName" - we only want "methodName".
       if (str_contains($method_name, '::')) {
         continue;
       }
@@ -238,14 +223,12 @@ class DataProviderPrefixSniff implements Sniff {
    *   The suggested method name with the correct prefix.
    */
   private function suggestName(string $current_name): string {
-    // Remove common prefixes.
     $name = $current_name;
     $common_prefixes = ['provider', 'provide', 'data', 'get'];
 
     foreach ($common_prefixes as $common_prefix) {
       if (str_starts_with(strtolower($name), $common_prefix)) {
         $name = substr($name, strlen($common_prefix));
-        // Lowercase the first character if it's now uppercase.
         if ($name !== '' && ctype_upper($name[0])) {
           $name = lcfirst($name);
         }
@@ -253,12 +236,10 @@ class DataProviderPrefixSniff implements Sniff {
       }
     }
 
-    // Ensure we have a name after the prefix.
     if (empty($name)) {
       $name = $current_name;
     }
 
-    // Add the configured prefix.
     return $this->prefix . ucfirst($name);
   }
 
