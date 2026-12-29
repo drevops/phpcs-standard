@@ -58,8 +58,7 @@ class DataProviderMatchesTestNameSniff implements Sniff {
 
     $test_name = $this->extractTestName($method_name);
 
-    $provider_name = $this->findDataProviderAnnotation($phpcsFile, $stackPtr);
-    $provider_name ??= $this->findDataProviderAttribute($phpcsFile, $stackPtr);
+    $provider_name = $this->findDataProviderAnnotation($phpcsFile, $stackPtr) ?? $this->findDataProviderAttribute($phpcsFile, $stackPtr);
 
     if ($provider_name === NULL) {
       return;

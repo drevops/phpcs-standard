@@ -147,8 +147,7 @@ class DataProviderOrderSniff implements Sniff {
         continue;
       }
 
-      $provider_name = $this->findDataProviderAnnotation($phpcs_file, $function_ptr);
-      $provider_name ??= $this->findDataProviderAttribute($phpcs_file, $function_ptr);
+      $provider_name = $this->findDataProviderAnnotation($phpcs_file, $function_ptr) ?? $this->findDataProviderAttribute($phpcs_file, $function_ptr);
 
       if ($provider_name === NULL) {
         continue;
