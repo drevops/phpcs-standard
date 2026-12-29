@@ -36,6 +36,11 @@ final class ClassLikeParser {
   ];
 
   /**
+   * The names in effect before the first namespace declaration and import.
+   */
+  protected const array GLOBAL_CONTEXT = ['namespace' => '', 'classes' => [], 'functions' => []];
+
+  /**
    * Parses the class-like declarations of a file.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
@@ -46,26 +51,117 @@ final class ClassLikeParser {
    */
   public function parse(File $phpcs_file): array {
     $tokens = $phpcs_file->getTokens();
-    $namespace = '';
-    $imports = [];
+    $context = self::GLOBAL_CONTEXT;
     $declarations = [];
 
     for ($ptr = 0; $ptr < $phpcs_file->numTokens; $ptr++) {
       $token = $tokens[$ptr];
 
-      if ($token['code'] === T_NAMESPACE && $this->isNamespaceDeclaration($phpcs_file, $ptr)) {
-        $namespace = $this->readNamespaceName($phpcs_file, $ptr);
-        $imports = [];
+      if (in_array($token['code'], self::CLASS_LIKE_TOKENS, TRUE) && isset($token['scope_opener'], $token['scope_closer'])) {
+        $declarations[$ptr] = $this->readDeclaration($phpcs_file, $ptr, $context['namespace'], $context['classes']);
       }
-      elseif ($token['code'] === T_USE && $this->isImport($phpcs_file, $ptr)) {
-        $imports = array_merge($imports, $this->readImports($phpcs_file, $ptr));
-      }
-      elseif (in_array($token['code'], self::CLASS_LIKE_TOKENS, TRUE) && isset($token['scope_opener'], $token['scope_closer'])) {
-        $declarations[$ptr] = $this->readDeclaration($phpcs_file, $ptr, $namespace, $imports);
-      }
+
+      $context = $this->updateContext($phpcs_file, $ptr, $context);
     }
 
     return $declarations;
+  }
+
+  /**
+   * Resolves a class name used at a position.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being parsed.
+   * @param int $ptr
+   *   The position where the name is used.
+   * @param string $name
+   *   The class name as written.
+   *
+   * @return string
+   *   The fully qualified name without a leading backslash.
+   */
+  public function resolveClassNameAt(File $phpcs_file, int $ptr, string $name): string {
+    $context = $this->readContext($phpcs_file, $ptr);
+
+    return $this->resolveName($name, $context['namespace'], $context['classes']);
+  }
+
+  /**
+   * Resolves a function name used at a position.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being parsed.
+   * @param int $ptr
+   *   The position where the name is used.
+   * @param string $name
+   *   The function name as written.
+   *
+   * @return non-empty-list<string>
+   *   The fully qualified names without a leading backslash, in the order in
+   *   which PHP looks them up. An unqualified name in a namespace has 2.
+   */
+  public function resolveFunctionNamesAt(File $phpcs_file, int $ptr, string $name): array {
+    $context = $this->readContext($phpcs_file, $ptr);
+
+    // Class imports apply to the first segment of a qualified function name.
+    if (str_contains($name, '\\')) {
+      return [$this->resolveName($name, $context['namespace'], $context['classes'])];
+    }
+
+    if (isset($context['functions'][strtolower($name)])) {
+      return [$context['functions'][strtolower($name)]];
+    }
+
+    return $context['namespace'] === '' ? [$name] : [$context['namespace'] . '\\' . $name, $name];
+  }
+
+  /**
+   * Reads the namespace and the imports in effect at a position.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being parsed.
+   * @param int $end
+   *   The position to stop reading at (exclusive).
+   *
+   * @return array{namespace: string, classes: array<string, string>, functions: array<string, string>}
+   *   The namespace, and the imports keyed by lowercase alias.
+   */
+  protected function readContext(File $phpcs_file, int $end): array {
+    $context = self::GLOBAL_CONTEXT;
+
+    for ($ptr = 0; $ptr < $end; $ptr++) {
+      $context = $this->updateContext($phpcs_file, $ptr, $context);
+    }
+
+    return $context;
+  }
+
+  /**
+   * Applies a namespace declaration or an import to the names in effect.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being parsed.
+   * @param int $ptr
+   *   The position of any token.
+   * @param array{namespace: string, classes: array<string, string>, functions: array<string, string>} $context
+   *   The namespace and the imports in effect before the token.
+   *
+   * @return array{namespace: string, classes: array<string, string>, functions: array<string, string>}
+   *   The namespace and the imports in effect after the token.
+   */
+  protected function updateContext(File $phpcs_file, int $ptr, array $context): array {
+    $code = $phpcs_file->getTokens()[$ptr]['code'];
+
+    if ($code === T_NAMESPACE && $this->isNamespaceDeclaration($phpcs_file, $ptr)) {
+      return ['namespace' => $this->readNamespaceName($phpcs_file, $ptr)] + self::GLOBAL_CONTEXT;
+    }
+
+    if ($code === T_USE && $this->isImport($phpcs_file, $ptr)) {
+      $context['classes'] = array_merge($context['classes'], $this->readImports($phpcs_file, $ptr));
+      $context['functions'] = array_merge($context['functions'], $this->readImports($phpcs_file, $ptr, 'function'));
+    }
+
+    return $context;
   }
 
   /**
@@ -177,19 +273,19 @@ final class ClassLikeParser {
   }
 
   /**
-   * Reads the class imports of an import statement.
-   *
-   * Function and constant imports are skipped.
+   * Reads the imports of 1 kind in an import statement.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being parsed.
    * @param int $use_ptr
    *   The position of the T_USE token.
+   * @param string $kind
+   *   The kind of the imports to read: 'class', 'function' or 'const'.
    *
    * @return array<string, string>
    *   Fully qualified names keyed by lowercase alias.
    */
-  protected function readImports(File $phpcs_file, int $use_ptr): array {
+  protected function readImports(File $phpcs_file, int $use_ptr, string $kind = 'class'): array {
     $tokens = $phpcs_file->getTokens();
     $end_ptr = $phpcs_file->findNext(T_SEMICOLON, $use_ptr + 1);
 
@@ -202,7 +298,8 @@ final class ClassLikeParser {
     $name = '';
     $alias = '';
     $is_alias = FALSE;
-    $is_skipped = FALSE;
+    $statement_kind = 'class';
+    $entry_kind = 'class';
     $is_in_group = FALSE;
 
     for ($i = $use_ptr + 1; $i <= $end_ptr; $i++) {
@@ -221,7 +318,7 @@ final class ClassLikeParser {
       }
 
       if (in_array($code, [T_COMMA, T_CLOSE_USE_GROUP, T_SEMICOLON], TRUE)) {
-        if ($name !== '' && !$is_skipped) {
+        if ($name !== '' && $entry_kind === $kind) {
           $full_name = ltrim($prefix . $name, '\\');
           $imports[strtolower($alias === '' ? $this->getShortName($full_name) : $alias)] = $full_name;
         }
@@ -229,7 +326,7 @@ final class ClassLikeParser {
         $name = '';
         $alias = '';
         $is_alias = FALSE;
-        $is_skipped = FALSE;
+        $entry_kind = $statement_kind;
         continue;
       }
 
@@ -238,12 +335,13 @@ final class ClassLikeParser {
       }
 
       if ($this->isImportKindKeyword($phpcs_file, $i, $name === '' && !$is_alias)) {
+        $entry_kind = strtolower($tokens[$i]['content']);
+
         // A keyword before a group applies to every entry of the statement.
         if (!$is_in_group) {
-          return [];
+          $statement_kind = $entry_kind;
         }
 
-        $is_skipped = TRUE;
         continue;
       }
 
@@ -417,7 +515,7 @@ final class ClassLikeParser {
    * @return string
    *   The last segment.
    */
-  protected function getShortName(string $name): string {
+  public function getShortName(string $name): string {
     $position = strrpos($name, '\\');
 
     return $position === FALSE ? $name : substr($name, $position + 1);

@@ -1,0 +1,271 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DrevOps\PhpcsStandard\Tests\Unit;
+
+use DrevOps\Helpers\NamedArgumentFinder;
+use PHP_CodeSniffer\Ruleset;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+/**
+ * Tests for NamedArgumentFinder.
+ */
+#[CoversClass(NamedArgumentFinder::class)]
+class NamedArgumentFinderTest extends UnitTestCase {
+
+  /**
+   * {@inheritdoc}
+   */
+  #[\Override]
+  protected function setUp(): void {
+    parent::setUp();
+    $this->config->sniffs = ['DrevOps.NamingConventions.ParameterNaming'];
+    $this->ruleset = new Ruleset($this->config);
+  }
+
+  /**
+   * Test that the fixer renames the named arguments that reach a parameter.
+   *
+   * @param string $code
+   *   The code to fix.
+   * @param string $expected
+   *   The fixed code.
+   */
+  #[DataProvider('dataProviderRename')]
+  public function testRename(string $code, string $expected): void {
+    $this->assertSame('<?php ' . $expected, $this->fixCode('<?php ' . $code));
+  }
+
+  public static function dataProviderRename(): array {
+    return [
+      // Functions.
+      'function' => ['function f($orderId) {} f(orderId: 1);', 'function f($order_id) {} f(order_id: 1);'],
+      'function in another letter case' => ['function f($orderId) {} F(orderId: 1);', 'function f($order_id) {} F(order_id: 1);'],
+      'function called before its declaration' => ['f(orderId: 1); function f($orderId) {}', 'f(order_id: 1); function f($order_id) {}'],
+      'function that returns a reference' => ['function &f($orderId) {} f(orderId: 1);', 'function &f($order_id) {} f(order_id: 1);'],
+      'argument name in another letter case' => ['function f($orderId) {} f(orderID: 1);', 'function f($order_id) {} f(orderID: 1);'],
+      'short name in a namespace' => ['namespace A; function f($orderId) {} f(orderId: 1);', 'namespace A; function f($order_id) {} f(order_id: 1);'],
+      'relative name' => ['namespace A; function f($orderId) {} namespace\f(orderId: 1);', 'namespace A; function f($order_id) {} namespace\f(order_id: 1);'],
+      'fully qualified name' => ['namespace A; function f($orderId) {} \A\f(orderId: 1);', 'namespace A; function f($order_id) {} \A\f(order_id: 1);'],
+      'qualified name' => ['namespace A\B { function f($orderId) {} } namespace A { B\f(orderId: 1); }', 'namespace A\B { function f($order_id) {} } namespace A { B\f(order_id: 1); }'],
+      'qualified name through an imported namespace' => [
+        'namespace A\B { function f($orderId) {} } namespace C { use A\B as D; D\f(orderId: 1); }',
+        'namespace A\B { function f($order_id) {} } namespace C { use A\B as D; D\f(order_id: 1); }',
+      ],
+      'imported function' => ['namespace A { function f($orderId) {} } namespace B { use function A\f; F(orderId: 1); }', 'namespace A { function f($order_id) {} } namespace B { use function A\f; F(order_id: 1); }'],
+      'imported function with an alias' => ['namespace A { function f($orderId) {} } namespace B { use function A\{f as g}; g(orderId: 1); }', 'namespace A { function f($order_id) {} } namespace B { use function A\{f as g}; g(order_id: 1); }'],
+      'function in another namespace' => ['namespace A; function f($orderId) {} \f(orderId: 1); B\f(orderId: 1);', 'namespace A; function f($order_id) {} \f(orderId: 1); B\f(orderId: 1);'],
+      'import hides the function' => ['namespace A; use function B\f; f(orderId: 1); namespace C; function f($orderId) {}', 'namespace A; use function B\f; f(orderId: 1); namespace C; function f($order_id) {}'],
+      'global function hidden by a function in the namespace' => [
+        'namespace { function f($orderId) {} } namespace A { function f($id) {} f(orderId: 1); }',
+        'namespace { function f($order_id) {} } namespace A { function f($id) {} f(orderId: 1); }',
+      ],
+      'argument of another function' => ['function f($orderId) {} g(orderId: 1);', 'function f($order_id) {} g(orderId: 1);'],
+      'argument of a method with the name of the function' => ['function f($orderId) {} $a->f(orderId: 1); A::f(orderId: 1);', 'function f($order_id) {} $a->f(orderId: 1); A::f(orderId: 1);'],
+      'several parameters' => ['function f($orderId, $itemId) {} f(itemId: 1, orderId: 2);', 'function f($order_id, $item_id) {} f(item_id: 1, order_id: 2);'],
+      'nested calls' => ['function f($orderId) {} f(orderId: f(orderId: g(orderId: 1)));', 'function f($order_id) {} f(order_id: f(order_id: g(orderId: 1)));'],
+      'variable passed under its own name' => ['function f($orderId) { f(orderId: $orderId); }', 'function f($order_id) { f(order_id: $order_id); }'],
+      'comment before the argument' => ['function f($orderId) {} f(/** The $orderId. */ orderId: 1);', 'function f($order_id) {} f(/** The $orderId. */ order_id: 1);'],
+
+      // Methods.
+      'method called on this' => ['class A { function f($orderId) { $this->f(orderId: 1); $this?->F(orderId: 1); } }', 'class A { function f($order_id) { $this->f(order_id: 1); $this?->F(order_id: 1); } }'],
+      'method called on this in a closure' => ['class A { function f($orderId) { return fn() => $this->f(orderId: 1); } }', 'class A { function f($order_id) { return fn() => $this->f(order_id: 1); } }'],
+      'method called on self' => ['class A { function f($orderId) { self::f(orderId: 1); } }', 'class A { function f($order_id) { self::f(order_id: 1); } }'],
+      'method called on static' => ['class A { static function f($orderId) { static::f(orderId: 1); } }', 'class A { static function f($order_id) { static::f(order_id: 1); } }'],
+      'method called on the class name' => ['class A { static function f($orderId) {} } a::f(orderId: 1); \A::f(orderId: 1);', 'class A { static function f($order_id) {} } a::f(order_id: 1); \A::f(order_id: 1);'],
+      'private method called on the class name' => ['class A { private static function f($orderId) { A::f(orderId: 1); } }', 'class A { private static function f($order_id) { A::f(order_id: 1); } }'],
+      'method called on an imported class name' => [
+        'namespace A { class B { static function f($orderId) {} } } namespace C { use A\B as D; D::f(orderId: 1); }',
+        'namespace A { class B { static function f($order_id) {} } } namespace C { use A\B as D; D::f(order_id: 1); }',
+      ],
+      'method of an enum' => ['enum A { static function f($orderId) {} } A::f(orderId: 1);', 'enum A { static function f($order_id) {} } A::f(order_id: 1);'],
+      'method of a trait called through its user' => ['trait T { static function f($orderId) {} } class A { use T; } A::f(orderId: 1);', 'trait T { static function f($order_id) {} } class A { use T; } A::f(order_id: 1);'],
+      'method of an anonymous class' => ['new class { function f($orderId) { $this->f(orderId: 1); } };', 'new class { function f($order_id) { $this->f(order_id: 1); } };'],
+      'method of a class declared in a condition' => ['if ($a) { class A { function f($orderId) { $this->f(orderId: 1); } } }', 'if ($a) { class A { function f($order_id) { $this->f(order_id: 1); } } }'],
+      'inherited method' => [
+        'class A { static function f($orderId) {} } class B extends A { function g() { $this->f(orderId: 1); self::f(orderId: 1); parent::f(orderId: 1); } } B::f(orderId: 1);',
+        'class A { static function f($order_id) {} } class B extends A { function g() { $this->f(order_id: 1); self::f(order_id: 1); parent::f(order_id: 1); } } B::f(order_id: 1);',
+      ],
+      'method called on the parent class name' => [
+        'class A { function f($orderId) {} } class B extends A { function f($id) { A::f(orderId: 1); } }',
+        'class A { function f($order_id) {} } class B extends A { function f($id) { A::f(order_id: 1); } }',
+      ],
+      'overridden method with another parameter name' => [
+        'class A { static function f($orderId) {} } class B extends A { static function f($id) {} } B::f(orderId: 1); A::f(orderId: 1);',
+        'class A { static function f($order_id) {} } class B extends A { static function f($id) {} } B::f(orderId: 1); A::f(order_id: 1);',
+      ],
+      'overridden method with the same parameter name' => [
+        'class A { static function f($orderId) {} } class B extends A { static function f($orderId) { parent::f(orderId: $orderId); } } A::f(orderId: 1); B::f(orderId: 1);',
+        'class A { static function f($order_id) {} } class B extends A { static function f($order_id) { parent::f(order_id: $order_id); } } A::f(order_id: 1); B::f(order_id: 1);',
+      ],
+      'private method with the name of a method in the child class' => [
+        'class A { private function f($orderId) { $this->f(orderId: 1); } } class B extends A { function f($id) {} }',
+        'class A { private function f($order_id) { $this->f(order_id: 1); } } class B extends A { function f($id) {} }',
+      ],
+      'method of an unrelated class' => [
+        'class A { static function f($orderId) {} } class B { static function f($id) {} function g() { $this->f(orderId: 1); } } B::f(orderId: 1);',
+        'class A { static function f($order_id) {} } class B { static function f($id) {} function g() { $this->f(orderId: 1); } } B::f(orderId: 1);',
+      ],
+      'unrelated classes that extend each other' => [
+        'class A { function f($orderId) { $this->f(orderId: 1); } } class B extends C { function f($id) {} } class C extends B {}',
+        'class A { function f($order_id) { $this->f(order_id: 1); } } class B extends C { function f($id) {} } class C extends B {}',
+      ],
+      'method with another name' => ['class A { function f($orderId) { $this->g(orderId: 1); $a->g(orderId: 1); f(orderId: 1); } }', 'class A { function f($order_id) { $this->g(orderId: 1); $a->g(orderId: 1); f(orderId: 1); } }'],
+
+      'import with the name of the method as an alias' => [
+        'namespace N { use B as f; class A { static function f($orderId) { self::f(orderId: 1); } } }',
+        'namespace N { use B as f; class A { static function f($order_id) { self::f(order_id: 1); } } }',
+      ],
+
+      // Constructors.
+      'constructor' => ['class A { function __construct($orderId) {} } new A(orderId: 1); new \a(orderId: 1);', 'class A { function __construct($order_id) {} } new A(order_id: 1); new \a(order_id: 1);'],
+      'constructor called in the class' => ['class A { function __construct($orderId) { new self(orderId: 1); new static(orderId: 1); } }', 'class A { function __construct($order_id) { new self(order_id: 1); new static(order_id: 1); } }'],
+      'constructor called by a child class' => [
+        'class A { function __construct($orderId) {} } class B extends A { function __construct($id) { parent::__construct(orderId: 1); new parent(orderId: 1); } } new B(orderId: 1);',
+        'class A { function __construct($order_id) {} } class B extends A { function __construct($id) { parent::__construct(order_id: 1); new parent(order_id: 1); } } new B(orderId: 1);',
+      ],
+      'constructor inherited by a child class' => ['class A { function __construct($orderId) {} } class B extends A {} new B(orderId: 1);', 'class A { function __construct($order_id) {} } class B extends A {} new B(order_id: 1);'],
+      'constructor of an anonymous class' => ['new class(orderId: 1) { function __construct($orderId) {} };', 'new class(order_id: 1) { function __construct($order_id) {} };'],
+      'constructor inherited by an anonymous class' => ['class A { function __construct($orderId) {} } new class(orderId: 1) extends A {};', 'class A { function __construct($order_id) {} } new class(order_id: 1) extends A {};'],
+      'attribute' => [
+        'class A { function __construct($orderId) {} } #[B, A(orderId: 1)] function g(#[A(orderId: 1)] $a) {}',
+        'class A { function __construct($order_id) {} } #[B, A(order_id: 1)] function g(#[A(order_id: 1)] $a) {}',
+      ],
+      'attribute with a nested attribute before it' => [
+        'class A { function __construct($orderId) {} } #[B(static function (#[C] $a) {}), A(orderId: 1)] function g() {}',
+        'class A { function __construct($order_id) {} } #[B(static function (#[C] $a) {}), A(order_id: 1)] function g() {}',
+      ],
+      'function called in an attribute' => [
+        'function f($orderId) {} #[A(static function () { f(orderId: 1); })] function g() {}',
+        'function f($order_id) {} #[A(static function () { f(order_id: 1); })] function g() {}',
+      ],
+
+      // Closures and callables.
+      'argument of a named function next to a closure' => ['$a = function ($orderId) { f(orderId: 1); $this->f(orderId: 1); };', '$a = function ($order_id) { f(orderId: 1); $this->f(orderId: 1); };'],
+      'argument of an unknown constructor' => ['function f($orderId) {} new $a(orderId: 1); new $a->b(orderId: 1);', 'function f($order_id) {} new $a(orderId: 1); new $a->b(orderId: 1);'],
+      'invokable class' => ['class A { function __invoke($orderId) { $this->__invoke(orderId: 1); } }', 'class A { function __invoke($order_id) { $this->__invoke(order_id: 1); } }'],
+      'method of the class with the name of a forwarding method' => [
+        'function f($orderId) {} class A { function call($id) { $this->call(orderId: 1); } }',
+        'function f($order_id) {} class A { function call($id) { $this->call(orderId: 1); } }',
+      ],
+      'method that __call() handles' => [
+        'class A { function f($orderId) {} function __call($methodName, $arguments) { $this->g(orderId: 1, methodName: 2); } }',
+        'class A { function f($order_id) {} function __call($method_name, $arguments) { $this->g(orderId: 1, methodName: 2); } }',
+      ],
+      'callable with another name' => ['function f($orderId) {} g("h", h(...), orderId: 1);', 'function f($order_id) {} g("h", h(...), orderId: 1);'],
+
+      // Collected and unpacked arguments.
+      'variadic parameter' => ['function f(...$orderIds) {} f(orderIds: 1);', 'function f(...$order_ids) {} f(orderIds: 1);'],
+      'collected argument' => ['function f($orderId, ...$rest) {} f(orderId: 1, itemId: 2);', 'function f($order_id, ...$rest) {} f(order_id: 1, itemId: 2);'],
+      'argument that has the new name' => ['function f($orderId) {} f(order_id: 1);', 'function f($order_id) {} f(order_id: 1);'],
+      'arguments read with func_get_args()' => ['function f($orderId) { return func_get_args(); } f(orderId: 1);', 'function f($order_id) { return func_get_args(); } f(order_id: 1);'],
+      'unpacked array without the name' => ['function f($orderId) {} f(...$a); $b(...$a);', 'function f($order_id) {} f(...$a); $b(...$a);'],
+      'name in an array for another function' => ['function f($orderId) {} g(...["orderId" => 1]);', 'function f($order_id) {} g(...["orderId" => 1]);'],
+      'name in a string without an unpacked array' => [
+        'function f($orderId, ...$a) {} $a = "orderId"; f([...$b]); $c = f(...); array(...$b); $d = [...$b];',
+        'function f($order_id, ...$a) {} $a = "orderId"; f([...$b]); $c = f(...); array(...$b); $d = [...$b];',
+      ],
+      'unfinished call_user_func_array()' => ['function f($orderId) {} $a = "orderId"; call_user_func_array(', 'function f($order_id) {} $a = "orderId"; call_user_func_array('],
+      'argument name in the text of a string' => ['function f($orderId) {} $a = "{$b} f(orderId: 1)";', 'function f($order_id) {} $a = "{$b} f(orderId: 1)";'],
+    ];
+  }
+
+  /**
+   * Test that an unsafe rename is reported without an auto-fix.
+   *
+   * @param string $code
+   *   The code to check.
+   */
+  #[DataProvider('dataProviderUnsafeRename')]
+  public function testUnsafeRename(string $code): void {
+    $file = $this->processCode('<?php ' . $code);
+
+    $this->assertGreaterThan(0, $file->getErrorCount());
+    $this->assertSame(0, $file->getFixableCount());
+  }
+
+  public static function dataProviderUnsafeRename(): array {
+    return [
+      // Functions.
+      'global function called in a namespace' => ['namespace { function f($orderId) {} } namespace A { f(orderId: 1); }'],
+      'global function called next to a conditional function' => ['namespace { function f($orderId) {} } namespace A { if ($a) { function f($id) {} } f(orderId: 1); }'],
+      'function declared twice' => ['if ($a) { function f($orderId) {} } else { function f($orderId) {} } f(orderId: 1);'],
+      'function declared in a condition' => ['if (!function_exists("f")) { function f($orderId) {} } f(orderId: 1);'],
+
+      // Methods.
+      'method called on another object' => ['class A { function f($orderId) {} } $a->f(orderId: 1);'],
+      'method called on a property' => ['class A { function f($orderId) { $this->a->f(orderId: 1); } }'],
+      'method called on a new object' => ['class A { function f($orderId) {} } (new A())->f(orderId: 1);'],
+      'method called on a class name in a variable' => ['class A { static function f($orderId) {} } $a::f(orderId: 1);'],
+      'method called on a class name in a property' => ['class A { static function f($orderId) { $this->a::f(orderId: 1); } }'],
+      'method called on this outside of a class' => ['class A { function f($orderId) {} } $a = function () { $this->f(orderId: 1); };'],
+      'method called on a class of another file' => ['class A { static function f($orderId) {} } B::f(orderId: 1);'],
+      'method called on a class that is declared in a condition' => ['if ($a) { class A { static function f($orderId) {} } } A::f(orderId: 1);'],
+      'method called on a class that is declared twice' => ['class A { static function f($orderId) {} } class A { static function f($id) {} } A::f(orderId: 1);'],
+      'method that a child class overrides' => ['class A { function f($orderId) { $this->f(orderId: 1); } } class B extends A { function f($id) {} }'],
+      'static method that a child class overrides' => ['class A { static function f($orderId) { static::f(orderId: 1); } } class B extends A {} class C extends B { static function f($id) {} }'],
+      'method that a child class in a condition overrides' => ['if ($a) { class A { function f($orderId) { $this->f(orderId: 1); } } class B extends A { function f($id) {} } }'],
+      'method that a parent class calls' => ['class A { function g() { $this->f(orderId: 1); } } class B extends A { function f($orderId) {} }'],
+      'method of a trait that its user overrides' => ['trait T { function f($orderId) { self::f(orderId: 1); } } class A { use T; function f($id) {} }'],
+      'method of 2 traits' => ['trait T { static function f($orderId) {} } trait U { static function f($id) {} } class A { use T, U { T::f insteadof U; } } A::f(orderId: 1);'],
+      'method of a trait with an alias' => ['trait T { static function f($orderId) {} } class A { use T { f as protected g; } static function h() { self::g(orderId: 1); } }'],
+      'method with an unresolved ancestor before it' => ['class A { static function f($orderId) {} } class B extends A { use T; } B::f(orderId: 1);'],
+      'method with an unresolved ancestor of a parent class' => ['class A { static function f($orderId) {} } class B extends D {} class C extends B {} C::f(orderId: 1);'],
+      'class that extends itself' => ['class A { static function f($orderId) {} } class B extends B {} B::f(orderId: 1);'],
+      'private method of a parent class' => ['class A { private function f($orderId) {} } class B extends A { function g() { $this->f(orderId: 1); } }'],
+      'private static method called outside of the class' => ['class A { private static function f($orderId) {} static function __callStatic($name, $arguments) {} } A::f(orderId: 1);'],
+      'method called statically outside of the class' => ['class A { function f($orderId) {} static function __callStatic($name, $arguments) {} } A::f(orderId: 1);'],
+      'method called statically in a static method' => ['class A { function f($orderId) {} static function g() { self::f(orderId: 1); } static function __callStatic($name, $arguments) {} }'],
+
+      // Constructors.
+      'constructor of a class of another file' => ['class A { function __construct($orderId) {} } new B(orderId: 1);'],
+      'attribute of another file' => ['class A { function __construct($orderId) {} } #[B(orderId: 1)] function g() {}'],
+      'constructor that a child class overrides' => ['class A { function __construct($orderId) { new static(orderId: 1); } } class B extends A { function __construct($id) {} }'],
+      'private static method called on static that a child class overrides' => ['class A { private static function f($orderId) { static::f(orderId: 1); } } class B extends A { static function f($id) {} }'],
+      'constructor of a class name in a variable' => ['class A { function __construct($orderId) {} } new $a(orderId: 1);'],
+      'constructor of a class name in a property' => ['class A { function __construct($orderId) { new $this->a(orderId: 1); } }'],
+      'constructor of a class name in an array' => ['class A { function __construct($orderId) { new $this->a["b"](orderId: 1); } }'],
+      'constructor of a class name in an expression' => ['class A { function __construct($orderId) {} } new ($a)(orderId: 1);'],
+      'constructor called by a container' => ['class A { function __construct($orderId) {} } $a->make(A::class, orderId: 1);'],
+      'constructor called by a container with a string' => ['namespace N; class A { function __construct($orderId) {} } make("N\A", orderId: 1);'],
+
+      // Closures and callables.
+      'closure called through a variable' => ['$a = function ($orderId) {}; $a(orderId: 1);'],
+      'arrow function called through a variable' => ['$a = fn($orderId) => 1; $a(orderId: 1);'],
+      'closure called in place' => ['(function ($orderId) {})(orderId: 1);'],
+      'closure called through a property' => ['class A { function g() { $this->a = fn($orderId) => 1; ($this->a)(orderId: 1); } }'],
+      'closure passed with its argument' => ['g(function ($orderId) {}, orderId: 1);'],
+      'function called through a variable' => ['function f($orderId) {} $a(orderId: 1);'],
+      'function called through a string' => ['function f($orderId) {} "f"(orderId: 1);'],
+      'invokable object' => ['class A { function __invoke($orderId) {} } $a(orderId: 1);'],
+      'method called through an array' => ['class A { function f($orderId) { [$this, "f"](orderId: 1); } }'],
+      'method with a name in a variable' => ['class A { function f($orderId) { $this->$a(orderId: 1); } }'],
+      'method with a name in an expression' => ['class A { function f($orderId) { $this->{$a}(orderId: 1); } }'],
+      'call_user_func()' => ['function f($orderId) {} \call_user_func($a, orderId: 1);'],
+      'call_user_func_array()' => ['function f($orderId) {} call_user_func_array("f", ["orderId" => 1]);'],
+      'fully qualified call_user_func_array()' => ['function f($orderId) {} \call_user_func_array("f", ["orderId" => 1]);'],
+      'Closure::call()' => ['$a = function ($orderId) {}; $a->call($b, orderId: 1);'],
+      'reflection' => ['class A { function __construct($orderId) {} } $a->newInstanceArgs(["orderId" => 1]);'],
+      'callable name passed with its argument' => ['function f($orderId) {} g("\F", orderId: 1);'],
+      'method name passed with its argument' => ['class A { static function f($orderId) {} } $a->g("A::f", orderId: 1);'],
+      'first-class callable passed with its argument' => ['function f($orderId) {} g(\f(...), orderId: 1);'],
+
+      // Collected and unpacked arguments.
+      'argument that has the new name in the same call' => ['function f($orderId) {} f(orderId: 1, order_id: 2);'],
+      'collected argument that has the new name' => ['function f($orderId, ...$rest) {} f(1, order_id: 2);'],
+      'collected key that has the new name' => ['function f($orderId, ...$rest) {} f(1, ...["order_id" => 2]);'],
+      'unpacked array' => ['function f($orderId) {} f(...["orderId" => 1]);'],
+      'unpacked array in a variable' => ['function f($orderId, $a) {} $b = ["orderId" => 1]; f($a, ...$b);'],
+      'arguments collected and passed on' => ['function f($orderId) {} function g(...$a) { f(...$a); } g(orderId: 1);'],
+      'arguments passed on by __call()' => ['class A { function f($orderId) {} } class B { function __call($name, $a) { return $this->a->$name(...$a); } } $b->g(orderId: 1);'],
+
+      // Strings.
+      'call in a string' => ['class A { function f($orderId) { return "{$this->f(orderId: 1)}"; } }'],
+      'call in a multiline string' => ["class A { function f(\$orderId) { return \"a\n{\$this->f(\n  orderId: 1)}\"; } }"],
+      'call in a heredoc' => ["class A { function f(\$orderId) { return <<<TXT\n{\$this->f(1, orderId : 1)}\nTXT;\n} }"],
+    ];
+  }
+
+}

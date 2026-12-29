@@ -266,4 +266,65 @@ class ClassLikeParserTest extends UnitTestCase {
     ];
   }
 
+  /**
+   * Test resolving a class name used in a file.
+   *
+   * @param string $code
+   *   PHP code with a '$here' variable at the position of the name.
+   * @param string $expected
+   *   The expected fully qualified name of 'Foo'.
+   */
+  #[DataProvider('dataProviderResolveClassNameAt')]
+  public function testResolveClassNameAt(string $code, string $expected): void {
+    $file = $this->processCode($code);
+
+    $this->assertSame($expected, (new ClassLikeParser())->resolveClassNameAt($file, $this->findVariableToken($file, 'here'), 'Foo'));
+  }
+
+  public static function dataProviderResolveClassNameAt(): array {
+    return [
+      'global_namespace' => ['<?php $here;', 'Foo'],
+      'namespace' => ['<?php namespace App; $here;', 'App\Foo'],
+      'import' => ['<?php namespace App; use Vendor\Foo; $here;', 'Vendor\Foo'],
+      'function_import' => ['<?php namespace App; use function Vendor\Foo; $here;', 'App\Foo'],
+      'import_of_another_namespace' => ['<?php namespace App; use Vendor\Foo; namespace Other; $here;', 'Other\Foo'],
+      'import_after_the_position' => ['<?php namespace App; $here; use Vendor\Foo;', 'App\Foo'],
+    ];
+  }
+
+  /**
+   * Test resolving a function name used in a file.
+   *
+   * @param string $code
+   *   PHP code with a '$here' variable at the position of the name.
+   * @param string $name
+   *   The function name as written.
+   * @param list<string> $expected
+   *   The expected fully qualified names in lookup order.
+   */
+  #[DataProvider('dataProviderResolveFunctionNamesAt')]
+  public function testResolveFunctionNamesAt(string $code, string $name, array $expected): void {
+    $file = $this->processCode($code);
+
+    $this->assertSame($expected, (new ClassLikeParser())->resolveFunctionNamesAt($file, $this->findVariableToken($file, 'here'), $name));
+  }
+
+  public static function dataProviderResolveFunctionNamesAt(): array {
+    return [
+      'global_namespace' => ['<?php $here;', 'run', ['run']],
+      'namespace' => ['<?php namespace App; $here;', 'run', ['App\run', 'run']],
+      'fully_qualified' => ['<?php namespace App; $here;', '\run', ['run']],
+      'relative' => ['<?php namespace App; $here;', 'namespace\run', ['App\run']],
+      'qualified' => ['<?php namespace App; $here;', 'Sub\run', ['App\Sub\run']],
+      'qualified_through_class_import' => ['<?php namespace App; use Vendor\Sub; $here;', 'Sub\run', ['Vendor\Sub\run']],
+      'import' => ['<?php namespace App; use function Vendor\run; $here;', 'RUN', ['Vendor\run']],
+      'second_import_of_a_statement' => ['<?php namespace App; use function Vendor\walk, Vendor\run; $here;', 'run', ['Vendor\run']],
+      'import_with_alias' => ['<?php namespace App; use function Vendor\walk as run; $here;', 'run', ['Vendor\walk']],
+      'import_in_function_group' => ['<?php namespace App; use function Vendor\{walk, run}; $here;', 'run', ['Vendor\run']],
+      'import_in_mixed_group' => ['<?php namespace App; use Vendor\{Klass, function run, const VALUE}; $here;', 'run', ['Vendor\run']],
+      'class_import' => ['<?php namespace App; use Vendor\run; $here;', 'run', ['App\run', 'run']],
+      'const_import' => ['<?php namespace App; use const Vendor\run; $here;', 'run', ['App\run', 'run']],
+    ];
+  }
+
 }
