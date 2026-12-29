@@ -194,6 +194,14 @@ class NamedArgumentRenameFunctionalTest extends FunctionalTestCase {
         'class A { public function __construct($orderId = 0) { echo $orderId; } public function show(...$a) { return ""; } public function run() { $a = ["orderId" => 1]; echo "{$this->show(\'}\', new A(...$a))}"; } } (new A())->run();',
         '01',
       ],
+      'attribute arguments read by name in lowercase' => [
+        '#[Attribute] class A { public function __construct($orderId) {} } #[A(orderId: 1)] function process() {} echo (new ReflectionFunction("process"))->getAttributes()[0]->getarguments()["orderId"];',
+        '1',
+      ],
+      'method of a trait that a user of its uppercase alias overrides' => [
+        'trait T { public function process($orderId) {} public function run() { $this->process(orderId: 1); } } CLASS_ALIAS("T", "U"); if (TRUE) { class A { use U; public function process($id = 0, ...$a) { echo $a["orderId"]; } } } (new A())->run();',
+        '1',
+      ],
       'global function called in a namespace' => ['namespace { function process($orderId) { echo $orderId; } } namespace A { process(orderId: 1); }', '1'],
       'call in a string' => ['class A { public function process($orderId) { return $orderId; } public function run() { echo "{$this->process(orderId: 1)}"; } } (new A())->run();', '1'],
     ];

@@ -120,6 +120,13 @@ final class NamedArgumentFinder {
   protected array $words = [];
 
   /**
+   * The words in lowercase, because PHP ignores the case of function names.
+   *
+   * @var array<string, bool>
+   */
+  protected array $lowercaseWords = [];
+
+  /**
    * Interpolated expressions of the strings that have parentheses.
    *
    * @var list<string>
@@ -419,7 +426,9 @@ final class NamedArgumentFinder {
       $this->loadUnpackingCall($phpcs_file, $opener);
     }
 
-    if (isset($this->words['get_defined_vars'])) {
+    $this->lowercaseWords = array_change_key_case($this->words);
+
+    if (isset($this->lowercaseWords['get_defined_vars'])) {
       $variables = array_filter($phpcs_file->getTokens(), static fn(array $token): bool => $token['code'] === T_VARIABLE);
 
       foreach ($variables as $variable) {
@@ -1257,7 +1266,7 @@ final class NamedArgumentFinder {
 
     if ($is_name && ($is_attribute || $tokens[$prev_ptr]['code'] === T_NEW)) {
       // ReflectionAttribute::getArguments() returns the names in the attribute.
-      $class_ptr = $is_attribute && isset($this->words['getArguments']) ? NULL : $this->findReferencedClass($phpcs_file, $name_ptr, $name);
+      $class_ptr = $is_attribute && isset($this->lowercaseWords['getarguments']) ? NULL : $this->findReferencedClass($phpcs_file, $name_ptr, $name);
 
       return $this->findReachedMethods($phpcs_file, '__construct', $class_ptr, strtolower($name));
     }
@@ -1413,7 +1422,7 @@ final class NamedArgumentFinder {
     }
 
     // A descendant can name the class-like by an alias.
-    if (isset($this->words['class_alias'])) {
+    if (isset($this->lowercaseWords['class_alias'])) {
       return NULL;
     }
 

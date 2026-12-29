@@ -402,6 +402,7 @@ class NamedArgumentFinderTest extends UnitTestCase {
       'property name with an unknown function' => ['class A { public $orderId; function f($orderId) {} } $a(...$b);'],
       'promoted property name with an unknown function' => ['class A { function __construct(protected readonly ?int $orderId) {} function f($orderId) {} } $a(...$b);'],
       'variable names with an unknown function' => ['function f($orderId) {} $a(...get_defined_vars());'],
+      'variable names of an uppercase function with an unknown function' => ['function f($orderId) {} $a(...GET_DEFINED_VARS());'],
       'name after an escape sequence with an unknown function' => ['function f($orderId) {} $a(...explode("\n", "a\norderId"));'],
       // Strings.
       'constructor in a string' => ['class A { function __construct($orderId) {} function f() { return "{$this->g(new A(...$a))}"; } }'],
