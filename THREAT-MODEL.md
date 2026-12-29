@@ -44,11 +44,12 @@ This project is a PHP_CodeSniffer standard that Composer installs as a developme
 ### S2 Sniffs and fixers
 - paths: `src/DrevOps/Sniffs/**`, `src/DrevOps/Helpers/DataProviderFinder.php`, `src/DrevOps/Helpers/NamedArgumentFinder.php`, `src/DrevOps/Helpers/TestClassDetector.php`, `src/DrevOps/ruleset.xml`
 - reached by: P1, P4
-- input: the tokens and comments of checked files, and the sniff properties
+- input: the tokens, comments and class hierarchy of checked files, and the sniff properties
 - invariants:
   - I5 A name from checked code is escaped before it becomes part of a regular expression. Enforced: `src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php` `renameInToken`, `isAmbiguousInterpolation`, `fixCommentVariable`, `src/DrevOps/Sniffs/NamingConventions/ParameterNamingSniff.php` `fixDocblockParam`, `src/DrevOps/Helpers/NamedArgumentFinder.php` `hasInterpolatedArgument`, `isPassed`.
   - I6 An unknown `format` value throws an exception. Enforced: `src/DrevOps/Sniffs/NamingConventions/AbstractVariableNamingSniff.php` `isValidFormat`, `toFormat`.
   - I12 A provider name from an annotation or an attribute has its control characters, `#` and square brackets replaced before it reaches a report, unless it equals the name of a method in the class. Enforced: `src/DrevOps/Sniffs/TestingPractices/DataProviderMatchesTestNameSniff.php` `toPrintable`, `src/DrevOps/Sniffs/TestingPractices/DataProviderOrderSniff.php` `validateOrder`.
+  - I13 The walk over the ancestors of a class visits each class-like at most 1 time for each method lookup, so the size of the checked file bounds its cost. Enforced: `src/DrevOps/Helpers/NamedArgumentFinder.php` `findDeclaringClasses`, `isDescendant`.
 - sinks: `replaceToken()` of the PHP_CodeSniffer fixer
 
 ### S3 CI and release workflows
