@@ -112,6 +112,13 @@ final class NamedArgumentFinder {
   protected array $attributes = [];
 
   /**
+   * Positions of the closure and arrow function tokens.
+   *
+   * @var list<int>
+   */
+  protected array $closures = [];
+
+  /**
    * Positions of the method names that trait uses adapt, keyed in lowercase.
    *
    * @var array<string, int>
@@ -243,6 +250,7 @@ final class NamedArgumentFinder {
     $this->strings = [];
     $this->interpolatedStrings = [];
     $this->attributes = [];
+    $this->closures = [];
     $this->aliases = [];
     $this->methods = [];
     $this->functions = [];
@@ -256,6 +264,7 @@ final class NamedArgumentFinder {
         T_CONSTANT_ENCAPSED_STRING => $this->strings[trim($token['content'], '\'"')] = $ptr,
         T_DOUBLE_QUOTED_STRING, T_HEREDOC => $this->interpolatedStrings[] = $ptr,
         T_ATTRIBUTE => $this->attributes[] = $ptr,
+        T_CLOSURE, T_FN => $this->closures[] = $ptr,
         T_AS => $this->loadAlias($phpcs_file, $ptr),
         T_FUNCTION => $this->loadFunction($phpcs_file, $ptr),
         default => NULL,
@@ -780,7 +789,7 @@ final class NamedArgumentFinder {
     }
 
     if (in_array(strtolower($reference), ['$this', 'self', 'static', 'parent'], TRUE)) {
-      return $this->findEnclosingClass($phpcs_file, $ptr);
+      return $this->findCallingClass($phpcs_file, $ptr);
     }
 
     $this->resolvedNames[$ptr] ??= [$this->parser->resolveClassNameAt($phpcs_file, $ptr, $reference)];
@@ -832,6 +841,31 @@ final class NamedArgumentFinder {
    */
   protected function findEnclosingClass(File $phpcs_file, int $ptr): ?int {
     return array_key_last(array_intersect_key($this->classes, $phpcs_file->getTokens()[$ptr]['conditions']));
+  }
+
+  /**
+   * Finds the class-like whose scope the code at a position runs in.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the token.
+   *
+   * @return int|null
+   *   The position of the declaring token, or NULL outside of a class-like and
+   *   in a closure, because Closure::bind() can change its object and scope.
+   */
+  protected function findCallingClass(File $phpcs_file, int $ptr): ?int {
+    $tokens = $phpcs_file->getTokens();
+    $class_ptr = $this->findEnclosingClass($phpcs_file, $ptr);
+
+    foreach ($this->closures as $closure_ptr) {
+      if ($closure_ptr > $class_ptr && $closure_ptr < $ptr && ($tokens[$closure_ptr]['scope_closer'] ?? 0) > $ptr) {
+        return NULL;
+      }
+    }
+
+    return $class_ptr;
   }
 
   /**
@@ -958,7 +992,7 @@ final class NamedArgumentFinder {
     $tokens = $phpcs_file->getTokens();
     $method = $phpcs_file->getMethodProperties($method_ptr);
     $class_ptr = (int) array_key_last($tokens[$method_ptr]['conditions']);
-    $caller_ptr = $this->findEnclosingClass($phpcs_file, $ptr);
+    $caller_ptr = $this->findCallingClass($phpcs_file, $ptr);
     $is_related = $caller_ptr !== NULL && ($caller_ptr === $class_ptr || $this->isDescendant($caller_ptr, $class_ptr));
 
     if ($is_related && $method['scope'] === 'private') {
