@@ -238,6 +238,8 @@ class NamedArgumentFinderTest extends UnitTestCase {
       'private static method called by a child class' => ['class A { private static function f($orderId) {} static function __callStatic($name, $arguments) {} } class B extends A { static function g() { A::f(orderId: 1); } }'],
       'private method called on the class name by a child class' => ['class A { private function f($orderId) {} static function __callStatic($name, $arguments) {} } class B extends A { function g() { A::f(orderId: 1); } }'],
       'private method of a trait called by a child class of its user' => ['trait T { private function f($orderId) {} } class A { use T; function __call($name, $arguments) {} } class B extends A { function g() { $this->f(orderId: 1); } }'],
+      'method of a trait that its user makes private' => ['trait T { static function f($orderId) {} } class A { use T { f as private; } static function __callStatic($name, $arguments) {} } A::f(orderId: 1);'],
+      'method of a trait that its user makes private by a full name' => ['trait T { static function f($orderId) {} } class A { use T { T::f as /* a */ private; } static function __callStatic($name, $arguments) {} } A::f(orderId: 1);'],
       'method called statically outside of the class' => ['class A { function f($orderId) {} static function __callStatic($name, $arguments) {} } A::f(orderId: 1);'],
       'method called statically in a static method' => ['class A { function f($orderId) {} static function g() { self::f(orderId: 1); } static function __callStatic($name, $arguments) {} }'],
 

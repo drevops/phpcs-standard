@@ -112,7 +112,7 @@ final class NamedArgumentFinder {
   protected array $attributes = [];
 
   /**
-   * Positions of the aliases in trait uses, keyed by lowercase alias.
+   * Positions of the method names that trait uses adapt, keyed in lowercase.
    *
    * @var array<string, int>
    */
@@ -270,7 +270,10 @@ final class NamedArgumentFinder {
   }
 
   /**
-   * Indexes the alias that a trait use gives to a method.
+   * Indexes the method name that a trait use adapts.
+   *
+   * The name is the alias, or the name of the method when the trait use
+   * changes only its visibility.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
@@ -278,7 +281,11 @@ final class NamedArgumentFinder {
    *   The position of any T_AS token.
    */
   protected function loadAlias(File $phpcs_file, int $ptr): void {
-    $alias_ptr = $phpcs_file->findNext([...self::EMPTY_TOKENS, T_PUBLIC, T_PROTECTED, T_PRIVATE], $ptr + 1, NULL, TRUE);
+    $alias_ptr = $phpcs_file->findNext([...self::EMPTY_TOKENS, T_PUBLIC, T_PROTECTED, T_PRIVATE, T_FINAL], $ptr + 1, NULL, TRUE);
+
+    if ($alias_ptr !== FALSE && $phpcs_file->getTokens()[$alias_ptr]['code'] === T_SEMICOLON) {
+      $alias_ptr = $phpcs_file->findPrevious(self::EMPTY_TOKENS, $ptr - 1, NULL, TRUE);
+    }
 
     if ($alias_ptr !== FALSE && $this->findEnclosingClass($phpcs_file, $ptr) !== NULL) {
       $this->aliases[strtolower($phpcs_file->getTokens()[$alias_ptr]['content'])] = $alias_ptr;
@@ -689,7 +696,8 @@ final class NamedArgumentFinder {
       return FALSE;
     }
 
-    // The alias can name any method of a trait.
+    // An alias can name any method of a trait, and a trait use can change the
+    // visibility of a method.
     if (isset($this->aliases[strtolower($method)])) {
       return NULL;
     }
