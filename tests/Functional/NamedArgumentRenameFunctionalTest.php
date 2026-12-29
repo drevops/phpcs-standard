@@ -162,6 +162,11 @@ class NamedArgumentRenameFunctionalTest extends FunctionalTestCase {
         'class A { public function process($orderId) {} public function run() { $this->process(orderId: 1); } } class_alias("A", "C"); if (TRUE) { class B extends C { public function process($id = 0, ...$a) { echo $a["orderId"]; } } } (new B())->run();',
         '1',
       ],
+      'attribute arguments read by name' => [
+        '#[Attribute] class A { public function __construct($orderId) {} } #[A(orderId: 1)] function process() {} echo (new ReflectionFunction("process"))->getAttributes()[0]->getArguments()["orderId"];',
+        '1',
+      ],
+      'call in eval()' => ['function process($orderId) { echo $orderId; } eval("process(orderId: 1);");', '1'],
       'global function called in a namespace' => ['namespace { function process($orderId) { echo $orderId; } } namespace A { process(orderId: 1); }', '1'],
       'call in a string' => ['class A { public function process($orderId) { return $orderId; } public function run() { echo "{$this->process(orderId: 1)}"; } } (new A())->run();', '1'],
     ];

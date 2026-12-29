@@ -131,6 +131,10 @@ class NamedArgumentFinderTest extends UnitTestCase {
         'class A { function f($orderId) { $this->f(orderId: 1); } } class B extends C { function f($id) {} } class C extends B {}',
         'class A { function f($order_id) { $this->f(order_id: 1); } } class B extends C { function f($id) {} } class C extends B {}',
       ],
+      'method of a class with a parent of another file' => [
+        'class Z extends Y { function f($id) {} } class A extends Z { function f($orderId) { $this->f(orderId: 1); } }',
+        'class Z extends Y { function f($id) {} } class A extends Z { function f($order_id) { $this->f(order_id: 1); } }',
+      ],
       'method with another name' => ['class A { function f($orderId) { $this->g(orderId: 1); $a->g(orderId: 1); f(orderId: 1); } }', 'class A { function f($order_id) { $this->g(orderId: 1); $a->g(orderId: 1); f(orderId: 1); } }'],
 
       'import with the name of the method as an alias' => [
@@ -178,16 +182,22 @@ class NamedArgumentFinderTest extends UnitTestCase {
       // Collected and unpacked arguments.
       'variadic parameter' => ['function f(...$orderIds) {} f(orderIds: 1);', 'function f(...$order_ids) {} f(orderIds: 1);'],
       'collected argument' => ['function f($orderId, ...$rest) {} f(orderId: 1, itemId: 2);', 'function f($order_id, ...$rest) {} f(order_id: 1, itemId: 2);'],
-      'argument that has the new name' => ['function f($orderId) {} f(order_id: 1);', 'function f($order_id) {} f(order_id: 1);'],
       'arguments read with func_get_args()' => ['function f($orderId) { return func_get_args(); } f(orderId: 1);', 'function f($order_id) { return func_get_args(); } f(order_id: 1);'],
-      'unpacked array without the name' => ['function f($orderId) {} f(...$a); $b(...$a);', 'function f($order_id) {} f(...$a); $b(...$a);'],
-      'name in an array for another function' => ['function f($orderId) {} g(...["orderId" => 1]);', 'function f($order_id) {} g(...["orderId" => 1]);'],
-      'name in a string without an unpacked array' => [
-        'function f($orderId, ...$a) {} $a = "orderId"; f([...$b]); $c = f(...); array(...$b); $d = [...$b];',
-        'function f($order_id, ...$a) {} $a = "orderId"; f([...$b]); $c = f(...); array(...$b); $d = [...$b];',
+      'unpacked array for another function' => ['function f($orderId) {} g(...["orderId" => 1]); array(...$b); $c = [...$b]; $d = f(...);', 'function f($order_id) {} g(...["orderId" => 1]); array(...$b); $c = [...$b]; $d = f(...);'],
+      'unpacked list' => ['function f($orderId) {} f(...[1, 0 => 2, ...array("orderId"), [3 => 4]]);', 'function f($order_id) {} f(...[1, 0 => 2, ...array("orderId"), [3 => 4]]);'],
+      'list for call_user_func_array()' => [
+        'function f($orderId) {} \call_user_func_array("f", [1, function ($a, $b) {}]);',
+        'function f($order_id) {} \call_user_func_array("f", [1, function ($a, $b) {}]);',
       ],
-      'unfinished call_user_func_array()' => ['function f($orderId) {} $a = "orderId"; call_user_func_array(', 'function f($order_id) {} $a = "orderId"; call_user_func_array('],
-      'argument name in the text of a string' => ['function f($orderId) {} $a = "{$b} f(orderId: 1)";', 'function f($order_id) {} $a = "{$b} f(orderId: 1)";'],
+      'unpacked array for an unknown function' => ['function f($orderId) {} $a(...$b); $this->{$a}(...$b); call_user_func_array($a, $b);', 'function f($order_id) {} $a(...$b); $this->{$a}(...$b); call_user_func_array($a, $b);'],
+      'unfinished call_user_func_array()' => ['function f($orderId) {} call_user_func_array(', 'function f($order_id) {} call_user_func_array('],
+      'positional call in a string' => ['class A { function f($orderId) { return "{$this->f(1, $a[0])} {$this->f("a:")} {$this->f()}"; } }', 'class A { function f($order_id) { return "{$this->f(1, $a[0])} {$this->f("a:")} {$this->f()}"; } }'],
+      'call of another function in a string' => ['class A { function f($orderId) { return "{$this->g(id: 1, ...$a)} orderly"; } }', 'class A { function f($order_id) { return "{$this->g(id: 1, ...$a)} orderly"; } }'],
+      'new name for an unknown function' => ['class A { function f($orderId) {} } $a->f(order_id: 1);', 'class A { function f($order_id) {} } $a->f(order_id: 1);'],
+      'method of a trait of the class' => [
+        'trait T { function f($orderId) {} } trait U { use T; } class A { use U; function g() { $this->f(orderId: 1); } } class B extends A {}',
+        'trait T { function f($order_id) {} } trait U { use T; } class A { use U; function g() { $this->f(order_id: 1); } } class B extends A {}',
+      ],
     ];
   }
 
@@ -248,6 +258,17 @@ class NamedArgumentFinderTest extends UnitTestCase {
       'method called statically outside of the class' => ['class A { function f($orderId) {} static function __callStatic($name, $arguments) {} } A::f(orderId: 1);'],
       'method called statically in a static method' => ['class A { function f($orderId) {} static function g() { self::f(orderId: 1); } static function __callStatic($name, $arguments) {} }'],
 
+      'method on parent in a trait' => ['trait U { function f($orderId) {} } trait T { use U; function g() { parent::f(orderId: 1); } }'],
+      'method on parent that only a trait of the class has' => ['class A { function __call($a, $b) {} } trait T { function f($orderId) {} } class B extends A { use T; function g() { parent::f(orderId: 1); } }'],
+      'method on parent without a parent class' => ['class A { function f($orderId) { parent::f(orderId: 1); } }'],
+      'child class with an unresolved trait' => ['class A { function f($orderId) { $this->f(orderId: 1); } } class B extends A { use T; }'],
+      'method that a trait of a child class overrides' => ['class A { function f($orderId) { $this->f(orderId: 1); } } trait T { function f($id) {} } class B extends A { use T; }'],
+      'method of a trait that insteadof replaces' => ['trait T { function f($orderId) { self::f(orderId: 1); } } trait U { function f($id) {} } class A { use T, U { U::f insteadof T; } }'],
+      'method that a class with an unknown parent declares' => ['class A { function f($orderId) { $this->f(orderId: 1); } } class C extends M {} class B extends C { function f($id) {} }'],
+      'private method called in a nested function' => ['class A { private static function f($orderId) {} function g() { function h() { A::f(orderId: 1); } } }'],
+      'forwarding method of an unknown parent class' => ['class A extends R { function g() { $this->invoke(orderId: 1); } } function f($orderId) {}'],
+      'forwarding method called on parent' => ['class A extends R { function g() { parent::newInstance(orderId: 1); } } function f($orderId) {}'],
+      'attribute arguments read by name' => ['class A { function __construct($orderId) {} } #[A(orderId: 1)] function g() {} $a->getArguments();'],
       // Constructors.
       'constructor of a class of another file' => ['class A { function __construct($orderId) {} } new B(orderId: 1);'],
       'attribute of another file' => ['class A { function __construct($orderId) {} } #[B(orderId: 1)] function g() {}'],
@@ -290,7 +311,27 @@ class NamedArgumentFinderTest extends UnitTestCase {
       'arguments collected and passed on' => ['function f($orderId) {} function g(...$a) { f(...$a); } g(orderId: 1);'],
       'arguments passed on by __call()' => ['class A { function f($orderId) {} } class B { function __call($name, $a) { return $this->a->$name(...$a); } } $b->g(orderId: 1);'],
 
+      'argument that has the new name' => ['function f($orderId) {} f(order_id: 1);'],
+      'unpacked array in an array' => ['function f($orderId) {} f(...[1, ...$a]);'],
+      'unpacked array with a key in a constant' => ['function f($orderId) {} f(...[1, A => 2]);'],
+      'named arguments of call_user_func_array()' => ['function f($orderId) {} call_user_func_array(args: ["orderId" => 1], callback: ["f"][0]);'],
+      'call_user_func_array() with an alias' => ['use function call_user_func_array as g; function f($orderId) {} g("f", ["orderId" => 1]);'],
+      'call_user_func_array() in a variable' => ['function f($orderId) {} $a = "call_user_func_array"; $a("f", ["orderId" => 1]);'],
+      'call_user_func() with an alias' => ['use function call_user_func as g; function f($orderId) {} g($a, orderId: 1);'],
+      'call in eval()' => ['function f($orderId) {} eval("f(orderId: 1);");'],
+      'unpacked variable' => ['function f($orderId) {} f(...$a);'],
+      'unpacked variable for a method of another object' => ['class A { function f($orderId) {} } $a->f(...$b);'],
+      'unpacked array for a passed function' => ['function f($orderId) {} array_map("f", ...$a);'],
+      'property name with an unknown function' => ['class A { public $orderId; function f($orderId) {} } $a(...$b);'],
+      'promoted property name with an unknown function' => ['class A { function __construct(protected readonly ?int $orderId) {} function f($orderId) {} } $a(...$b);'],
+      'variable names with an unknown function' => ['function f($orderId) {} $a(...get_defined_vars());'],
+      'name after an escape sequence with an unknown function' => ['function f($orderId) {} $a(...explode("\n", "a\norderId"));'],
       // Strings.
+      'constructor in a string' => ['class A { function __construct($orderId) {} function f() { return "{$this->g(new A(...$a))}"; } }'],
+      'closure called in a string' => ['$a = function ($orderId) {}; $b = "{$a(orderId: 1)}";'],
+      'unpacked array for an unknown function in a string' => ['function f($orderId) {} $a = ["orderId" => 1]; $b = "{$c(...$a)}";'],
+      'call after a dollar sign and a brace' => ['function f($orderId) {} $a = "${f(orderId: "x")}";'],
+      'argument name in the text of a string' => ['function f($orderId) {} $a = "{$b} f(orderId: 1)";'],
       'call in a string' => ['class A { function f($orderId) { return "{$this->f(orderId: 1)}"; } }'],
       'call in a multiline string' => ["class A { function f(\$orderId) { return \"a\n{\$this->f(\n  orderId: 1)}\"; } }"],
       'call in a heredoc' => ["class A { function f(\$orderId) { return <<<TXT\n{\$this->f(1, orderId : 1)}\nTXT;\n} }"],
