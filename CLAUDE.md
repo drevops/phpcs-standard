@@ -86,6 +86,7 @@ composer normalize --dry-run
   - `Helpers/` - Non-sniff classes (outside `Sniffs/`, so PHPCS doesn't register them)
     - `ClassLikeDeclaration.php` - Value object: a class-like's name, ancestors and non-private method parameter names
     - `ClassLikeParser.php` - Reads class-like declarations, namespaces and imports from a token stream
+    - `DataProviderFinder.php` - Finds the data providers that a method names in its docblock and attributes
     - `DrupalNamespaceMap.php` - Maps Drupal extension namespaces to their `src` and `tests/src` directories
     - `DrupalRootResolver.php` - Resolves the Drupal root from the `drupalRoot` property or the `drupal/core` install path
     - `InheritanceResolver.php` - Finds the parameter names that ancestors declare for a method
@@ -104,6 +105,7 @@ composer normalize --dry-run
     - `LocalVariableNamingSniffTest.php` - Tests local variable sniff
     - `ParameterNamingSniffTest.php` - Tests parameter sniff
     - `ClassLikeParserTest.php` - Tests declaration parsing and class name resolution
+    - `DataProviderFinderTest.php` - Tests the data provider lookup
     - `DrupalNamespaceMapTest.php` - Tests extension discovery and class file lookup
     - `DrupalRootResolverTest.php` - Tests root detection and the `drupalRoot` values
     - `InheritanceResolverTest.php` - Tests ancestor lookup and inherited parameter names
@@ -215,6 +217,14 @@ The fixer renames the parameter in the signature, in the body, in the `@param` t
 - `DrevOps.NamingConventions.ParameterNaming.NotSnakeCase` (when format='snakeCase')
 - `DrevOps.NamingConventions.ParameterNaming.NotCamelCase` (when format='camelCase')
 
+#### DataProviderFinder
+
+Returns the names of the data providers of a method, keyed by the position of the token that holds each name, in source order. `DataProviderMatchesTestName` and `DataProviderOrder` use it:
+- Walks back from the `function` token over modifiers, comments, attributes and docblocks, and stops at any other token, so a docblock or an attribute of another member never counts. Only the last docblock counts, as in PHP.
+- Reads every `@dataProvider` tag and every `DataProvider` attribute, including several attributes in 1 group. A short or qualified attribute name matches on its last segment, without resolving imports. A fully qualified name must be PHPUnit's class.
+- Skips external providers (`ClassName::methodName`) and attribute arguments that aren't a single string literal.
+- Repeats a name that the method gives more than once. Callers remove duplicates.
+
 #### DataProviderPrefixSniff
 
 Enforces that a data provider name starts with `$prefix` (default: `dataProvider`). Error code: `DrevOps.TestingPractices.DataProviderPrefix.InvalidPrefix`.
@@ -227,7 +237,7 @@ Enforces that a data provider name starts with `$prefix` (default: `dataProvider
 
 #### DataProviderMatchesTestNameSniff
 
-Enforces that a data provider name ends with the test name without its `test` prefix. Reads the `@dataProvider` annotation, then the `#[DataProvider]` attribute. Skips external providers (`ClassName::methodName`). Reports on the test method and has no fixer. Error code: `DrevOps.TestingPractices.DataProviderMatchesTestName.InvalidProviderName`.
+Enforces that a data provider name ends with the test name without its `test` prefix. Checks every provider that `DataProviderFinder` returns. Reports on the test method, 1 time for each provider, and has no fixer. Error code: `DrevOps.TestingPractices.DataProviderMatchesTestName.InvalidProviderName`.
 
 #### DataProviderOrderSniff
 
@@ -251,7 +261,7 @@ Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 This project uses **2 complementary testing approaches**:
 
-#### 1. Unit Tests (618 tests, 691 assertions, 100% coverage)
+#### 1. Unit Tests (659 tests, 732 assertions, 100% coverage)
 
 Tests are organized by class hierarchy:
 
@@ -325,7 +335,7 @@ Tests include:
 - `tests/Fixtures/CommentVariableNaming.php` - Variable names in comments before their uses
 - `tests/Fixtures/ParameterDocblockMismatch.php` - Parameters with `@param` tags to fix
 - `tests/Fixtures/AttributedProperties.php` and `tests/Fixtures/AttributedPropertiesComplex.php` - Properties with attributes
-- `tests/Fixtures/DataProvider*.php` - Valid and invalid files for each data provider sniff
+- `tests/Fixtures/DataProvider*.php` - Valid and invalid files for each data provider sniff. `DataProviderLookup.php` has every form that names a provider and is checked by both sniffs that use `DataProviderFinder`
 - `tests/Fixtures/InheritedParameters.php` - Same-file ancestors: interfaces, abstract classes, renamed and extra parameters
 - `tests/Fixtures/InheritedParametersCrossFile.php` - Ancestors in other files, a PHPCS interface, internal classes, an enum, an anonymous class and an unresolved parent
 - `tests/Fixtures/Inheritance/` - One ancestor per file, autoloaded through the `autoload-dev` PSR-4 mapping so Composer can locate them
@@ -337,7 +347,7 @@ Tests include:
 - `runPhpcbf()` fixes a copy that keeps the `.php` extension, because PHPCS 3 skips files without a known extension
 
 **Coverage:**
-- Line coverage: 100% (836/836 lines covered)
+- Line coverage: 100% (844/844 lines covered)
 - Reports: `.logs/.coverage-html/index.html` and `.logs/cobertura.xml`
 
 ### Code Quality Tools

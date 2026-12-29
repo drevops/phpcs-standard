@@ -53,6 +53,27 @@ abstract class UnitTestCase extends TestCase {
   }
 
   /**
+   * Get the messages of all errors in a file.
+   *
+   * @param \PHP_CodeSniffer\Files\LocalFile $file
+   *   The processed file object.
+   *
+   * @return list<string>
+   *   The messages in source order.
+   */
+  protected function getErrorMessages(LocalFile $file): array {
+    $messages = [];
+
+    foreach ($file->getErrors() as $line_errors) {
+      foreach ($line_errors as $column_errors) {
+        $messages = array_merge($messages, array_column($column_errors, 'message'));
+      }
+    }
+
+    return $messages;
+  }
+
+  /**
    * Find a variable token in the token stream by name.
    *
    * @param \PHP_CodeSniffer\Files\LocalFile $file

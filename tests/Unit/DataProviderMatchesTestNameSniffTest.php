@@ -116,75 +116,6 @@ class DataProviderMatchesTestNameSniffTest extends UnitTestCase {
   }
 
   /**
-   * Tests findDataProviderAnnotation with valid annotation.
-   */
-  public function testFindDataProviderAnnotationWithValid(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  /**
-   * @dataProvider dataProviderUserLogin
-   */
-  public function testUserLogin() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('findDataProviderAnnotation');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertEquals('dataProviderUserLogin', $result);
-  }
-
-  /**
-   * Tests findDataProviderAnnotation with external provider.
-   */
-  public function testFindDataProviderAnnotationWithExternal(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  /**
-   * @dataProvider ExternalClass::providerData
-   */
-  public function testSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('findDataProviderAnnotation');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertNull($result);
-  }
-
-  /**
-   * Tests findDataProviderAnnotation with no annotation.
-   */
-  public function testFindDataProviderAnnotationWithNone(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  public function testSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('findDataProviderAnnotation');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertNull($result);
-  }
-
-  /**
    * Tests process method with matching provider.
    */
   public function testProcessWithMatchingProvider(): void {
@@ -343,236 +274,6 @@ PHP;
   }
 
   /**
-   * Tests findDataProviderAnnotation with no comment opener.
-   */
-  public function testFindDataProviderAnnotationWithNoCommentOpener(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  /** @dataProvider dataProviderTest */
-  public function testSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('findDataProviderAnnotation');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertEquals('dataProviderTest', $result);
-  }
-
-  /**
-   * Tests findDataProviderAnnotation with different tag.
-   */
-  public function testFindDataProviderAnnotationWithDifferentTag(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  /**
-   * @param string $value
-   * @return void
-   */
-  public function testSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('findDataProviderAnnotation');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertNull($result);
-  }
-
-  /**
-   * Tests findDataProviderAnnotation with empty tag.
-   */
-  public function testFindDataProviderAnnotationWithEmptyTag(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  /**
-   * @dataProvider
-   */
-  public function testSomething() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('findDataProviderAnnotation');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertNull($result);
-  }
-
-  /**
-   * Tests findDataProviderAttribute with valid attribute.
-   */
-  public function testFindDataProviderAttributeWithValid(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  #[DataProvider('dataProviderUserLogin')]
-  public function testUserLogin() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('findDataProviderAttribute');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertEquals('dataProviderUserLogin', $result);
-  }
-
-  /**
-   * Tests findDataProviderAttribute with no attribute.
-   */
-  public function testFindDataProviderAttributeWithNone(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  public function testUserLogin() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('findDataProviderAttribute');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertNull($result);
-  }
-
-  /**
-   * Tests findDataProviderAttribute with distant attribute.
-   */
-  public function testFindDataProviderAttributeWithDistantAttribute(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  #[DataProvider('dataProviderUserLogin')]
-
-
-
-
-
-  public function testUserLogin() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('findDataProviderAttribute');
-
-    // Should return NULL if attribute is too far (>10 tokens).
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertNull($result);
-  }
-
-  /**
-   * Tests findDataProviderAttribute with wrong attribute name.
-   */
-  public function testFindDataProviderAttributeWithWrongName(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  #[Test]
-  public function testUserLogin() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('findDataProviderAttribute');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertNull($result);
-  }
-
-  /**
-   * Tests findDataProviderAttribute with no parenthesis.
-   */
-  public function testFindDataProviderAttributeWithNoParenthesis(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  #[DataProvider]
-  public function testUserLogin() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('findDataProviderAttribute');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertNull($result);
-  }
-
-  /**
-   * Tests findDataProviderAttribute with no string argument.
-   */
-  public function testFindDataProviderAttributeWithNoString(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  #[DataProvider()]
-  public function testUserLogin() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('findDataProviderAttribute');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertNull($result);
-  }
-
-  /**
-   * Tests findDataProviderAttribute with external provider.
-   */
-  public function testFindDataProviderAttributeWithExternal(): void {
-    $code = <<<'PHP'
-<?php
-class MyTest {
-  #[DataProvider('ExternalClass::providerData')]
-  public function testUserLogin() {}
-}
-PHP;
-
-    $file = $this->processCode($code);
-    $function_ptr = $this->findFunctionToken($file);
-
-    $reflection = new \ReflectionClass($this->sniff);
-    $method = $reflection->getMethod('findDataProviderAttribute');
-
-    $result = $method->invoke($this->sniff, $file, $function_ptr);
-    $this->assertNull($result);
-  }
-
-  /**
    * Tests process method with attribute-based provider.
    */
   public function testProcessWithAttributeProvider(): void {
@@ -649,6 +350,110 @@ PHP;
       '8-bit control character' => ["a\x9b2Kb", 'a?2Kb'],
       'encoded control character' => ["a\u{9b}2Kb", 'a?2Kb'],
       'logging command' => ['a ##vso[task.prependpath]/b', 'a ??vso?task.prependpath?/b'],
+    ];
+  }
+
+  /**
+   * Tests that the providers of the test method, and only those, are checked.
+   *
+   * @param string $methods
+   *   The code of the test methods.
+   * @param list<string> $expected
+   *   The expected test methods with a violation.
+   */
+  #[DataProvider('dataProviderProcessFindsProviders')]
+  public function testProcessFindsProviders(string $methods, array $expected): void {
+    $file = $this->processCode("<?php\nclass MyTest {\n\n" . $methods . "\n\n}\n");
+
+    $expected = array_map(static fn(string $name): string => sprintf('Data provider method "dataProviderOther" does not match test method "%s". Expected provider name to end with "%s"', $name, substr($name, 4)), $expected);
+    $this->assertSame($expected, $this->getErrorMessages($file));
+  }
+
+  public static function dataProviderProcessFindsProviders(): array {
+    return [
+      'test without a docblock after a test with a provider' => [
+        <<<'PHP'
+  /**
+   * @dataProvider dataProviderFirst
+   */
+  public function testFirst($data) {}
+
+  public function testSecond() {}
+PHP,
+        [],
+      ],
+      'own attribute after a test with a provider' => [
+        <<<'PHP'
+  /**
+   * @dataProvider dataProviderFirst
+   */
+  public function testFirst($data) {}
+
+  #[DataProvider('dataProviderOther')]
+  public function testSecond($data) {}
+PHP,
+        ['testSecond'],
+      ],
+      'attribute before another attribute' => [
+        <<<'PHP'
+  #[DataProvider('dataProviderOther')]
+  #[Group('smoke')]
+  public function testLogin($data) {}
+PHP,
+        ['testLogin'],
+      ],
+      'attribute before several modifiers' => [
+        <<<'PHP'
+  #[DataProvider('dataProviderOther')]
+  final public static function testLogout($data) {}
+PHP,
+        ['testLogout'],
+      ],
+      'fully qualified attribute' => [
+        <<<'PHP'
+  #[\PHPUnit\Framework\Attributes\DataProvider('dataProviderOther')]
+  public function testReset($data) {}
+PHP,
+        ['testReset'],
+      ],
+      'qualified attribute' => [
+        <<<'PHP'
+  #[Attributes\DataProvider('dataProviderOther')]
+  public function testReset($data) {}
+PHP,
+        ['testReset'],
+      ],
+      'second annotation' => [
+        <<<'PHP'
+  /**
+   * @dataProvider dataProviderPair
+   * @dataProvider dataProviderOther
+   */
+  public function testPair($data) {}
+PHP,
+        ['testPair'],
+      ],
+      'same provider in an annotation and an attribute' => [
+        <<<'PHP'
+  /**
+   * @dataProvider dataProviderOther
+   */
+  #[DataProvider('dataProviderOther')]
+  public function testPair($data) {}
+PHP,
+        ['testPair'],
+      ],
+      'external providers' => [
+        <<<'PHP'
+  /**
+   * @dataProvider External::dataProviderOther
+   */
+  #[DataProvider('External::dataProviderOther')]
+  #[DataProviderExternal(External::class, 'dataProviderOther')]
+  public function testPair($data) {}
+PHP,
+        [],
+      ],
     ];
   }
 

@@ -69,4 +69,45 @@ class DataProviderMatchesTestNameSniffFunctionalTest extends FunctionalTestCase 
     );
   }
 
+  /**
+   * Tests that providers are found in every form that names them.
+   */
+  public function testProviderLookup(): void {
+    $this->runPhpcs(
+      static::$fixtures . DIRECTORY_SEPARATOR . 'DataProviderLookup.php',
+      [
+        [
+          'message' => 'Data provider method "dataProviderOwnOther" does not match test method "testOwn". Expected provider name to end with "Own"',
+          'source' => 'DrevOps.TestingPractices.DataProviderMatchesTestName.InvalidProviderName',
+          'fixable' => FALSE,
+        ],
+        [
+          'message' => 'Data provider method "dataProviderLoginOther" does not match test method "testLogin". Expected provider name to end with "Login"',
+          'source' => 'DrevOps.TestingPractices.DataProviderMatchesTestName.InvalidProviderName',
+          'fixable' => FALSE,
+        ],
+        [
+          'message' => 'Data provider method "dataProviderLogoutOther" does not match test method "testLogout". Expected provider name to end with "Logout"',
+          'source' => 'DrevOps.TestingPractices.DataProviderMatchesTestName.InvalidProviderName',
+          'fixable' => FALSE,
+        ],
+        [
+          'message' => 'Data provider method "dataProviderResetOther" does not match test method "testReset". Expected provider name to end with "Reset"',
+          'source' => 'DrevOps.TestingPractices.DataProviderMatchesTestName.InvalidProviderName',
+          'fixable' => FALSE,
+        ],
+        [
+          'message' => 'Data provider method "dataProviderQualifiedOther" does not match test method "testQualified". Expected provider name to end with "Qualified"',
+          'source' => 'DrevOps.TestingPractices.DataProviderMatchesTestName.InvalidProviderName',
+          'fixable' => FALSE,
+        ],
+        [
+          'message' => 'Data provider method "dataProviderPairOther" does not match test method "testPair". Expected provider name to end with "Pair"',
+          'source' => 'DrevOps.TestingPractices.DataProviderMatchesTestName.InvalidProviderName',
+          'fixable' => FALSE,
+        ],
+      ]
+    );
+  }
+
 }

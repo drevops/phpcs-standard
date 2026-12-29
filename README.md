@@ -393,10 +393,12 @@ class MyTest extends TestCase {
 
 Supported formats:
 - `@dataProvider` annotations
-- `#[DataProvider('methodName')]` attributes (PHP 8+)
+- `#[DataProvider('methodName')]` attributes, with a short, qualified or fully qualified name
+
+Every provider that the docblock and the attributes of a test method name is checked, so a test with 2 providers can have 2 errors. A name that isn't a single string, such as a constant, is skipped.
 
 Excludes:
-- External providers (`ClassName::methodName`)
+- External providers (`ClassName::methodName` and `#[DataProviderExternal]`)
 - Methods whose name doesn't start with `test` and an uppercase letter
 - Non-test classes (see [Test classes](#test-classes))
 
