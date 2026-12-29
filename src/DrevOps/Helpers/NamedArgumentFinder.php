@@ -31,11 +31,6 @@ final class NamedArgumentFinder {
   protected const array REFERENCE_TOKENS = [...ClassLikeParser::NAME_TOKENS, T_SELF, T_STATIC, T_PARENT];
 
   /**
-   * Tokens that hold a string with interpolated code.
-   */
-  protected const array INTERPOLATED_TOKENS = [T_DOUBLE_QUOTED_STRING, T_HEREDOC];
-
-  /**
    * Functions that pass their named arguments to a callable.
    */
   protected const array FORWARDING_FUNCTIONS = [
@@ -73,6 +68,83 @@ final class NamedArgumentFinder {
    * Reads class-likes, and resolves names against namespaces and imports.
    */
   protected ClassLikeParser $parser;
+
+  /**
+   * The file, fixer loop and token count that the properties below describe.
+   *
+   * @var array{\PHP_CodeSniffer\Files\File, int, int}|null
+   */
+  protected ?array $source = NULL;
+
+  /**
+   * Opening parentheses of calls, keyed by argument name and its position.
+   *
+   * @var array<string, array<int, int>>
+   */
+  protected array $calls = [];
+
+  /**
+   * Opening parentheses of the calls that can unpack an array.
+   *
+   * @var list<int>
+   */
+  protected array $unpackingCalls = [];
+
+  /**
+   * Positions of the string tokens keyed by content without the quotes.
+   *
+   * @var array<string, int>
+   */
+  protected array $strings = [];
+
+  /**
+   * Positions of the tokens that hold a string with interpolated code.
+   *
+   * @var list<int>
+   */
+  protected array $interpolatedStrings = [];
+
+  /**
+   * Positions of the T_ATTRIBUTE tokens.
+   *
+   * @var list<int>
+   */
+  protected array $attributes = [];
+
+  /**
+   * Positions of the aliases in trait uses, keyed by lowercase alias.
+   *
+   * @var array<string, int>
+   */
+  protected array $aliases = [];
+
+  /**
+   * Function tokens of methods, keyed by lowercase name and class-like.
+   *
+   * @var array<string, array<int, int>>
+   */
+  protected array $methods = [];
+
+  /**
+   * Whether PHP always declares a function, keyed by full name and position.
+   *
+   * @var array<string, array<int, bool>>
+   */
+  protected array $functions = [];
+
+  /**
+   * Resolved names keyed by the position where they are used.
+   *
+   * @var array<int, non-empty-list<string>>
+   */
+  protected array $resolvedNames = [];
+
+  /**
+   * Class-likes that a method call can reach, keyed by class-like and method.
+   *
+   * @var array<string, list<int>>
+   */
+  protected array $reachedClasses = [];
 
   /**
    * Class-likes of the file keyed by the position of the declaring token.
@@ -117,26 +189,19 @@ final class NamedArgumentFinder {
       $is_variadic = $is_variadic || $parameter['variable_length'];
     }
 
-    // A variadic parameter can collect an argument that has the new name.
-    $names = $is_variadic ? [$old_name, $new_name] : [$old_name];
-    $renamed_openers = $this->findCalls($phpcs_file, $new_name);
-    $openers = $this->findCalls($phpcs_file, $old_name) + ($is_variadic ? $renamed_openers : []);
-    $is_passed_elsewhere = FALSE;
+    $this->load($phpcs_file);
 
-    foreach ($phpcs_file->getTokens() as $ptr => $token) {
-      if ($token['code'] === T_CONSTANT_ENCAPSED_STRING && in_array(trim($token['content'], '\'"'), $names, TRUE)) {
-        $is_passed_elsewhere = TRUE;
-      }
-      elseif (in_array($token['code'], self::INTERPOLATED_TOKENS, TRUE) && $this->hasInterpolatedArgument($phpcs_file, $ptr, $old_name)) {
+    // A variadic parameter can collect an argument that has the new name.
+    $renamed_openers = $this->calls[$new_name] ?? [];
+    $openers = ($this->calls[$old_name] ?? []) + ($is_variadic ? $renamed_openers : []);
+    $is_passed_elsewhere = isset($this->strings[$old_name]) || ($is_variadic && isset($this->strings[$new_name]));
+
+    foreach ($this->interpolatedStrings as $ptr) {
+      if ($this->hasInterpolatedArgument($phpcs_file, $ptr, $old_name)) {
         return NULL;
       }
     }
 
-    if ($openers === [] && !$is_passed_elsewhere) {
-      return [];
-    }
-
-    $this->classes = $this->parser->parse($phpcs_file);
     $argument_ptrs = [];
 
     foreach ($openers as $ptr => $opener) {
@@ -159,27 +224,87 @@ final class NamedArgumentFinder {
   }
 
   /**
-   * Finds the calls that have a named argument.
+   * Indexes the tokens of a file.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
-   * @param string $name
-   *   The argument name.
-   *
-   * @return array<int, int>
-   *   Positions of the opening parentheses, keyed by the position of the
-   *   argument name.
    */
-  protected function findCalls(File $phpcs_file, string $name): array {
-    $openers = [];
+  protected function load(File $phpcs_file): void {
+    // The fixer re-tokenizes the same File object on every pass.
+    $source = [$phpcs_file, $phpcs_file->fixer->loops, $phpcs_file->numTokens];
 
-    foreach ($phpcs_file->getTokens() as $ptr => $token) {
-      if ($token['code'] === T_PARAM_NAME && $token['content'] === $name) {
-        $openers[$ptr] = (int) array_key_last($token['nested_parenthesis']);
-      }
+    if ($this->source === $source) {
+      return;
     }
 
-    return $openers;
+    $this->source = $source;
+    $this->calls = [];
+    $this->unpackingCalls = [];
+    $this->strings = [];
+    $this->interpolatedStrings = [];
+    $this->attributes = [];
+    $this->aliases = [];
+    $this->methods = [];
+    $this->functions = [];
+    $this->resolvedNames = [];
+    $this->reachedClasses = [];
+    $this->classes = $this->parser->parse($phpcs_file);
+
+    foreach ($phpcs_file->getTokens() as $ptr => $token) {
+      match ($token['code']) {
+        T_PARAM_NAME => $this->calls[$token['content']][$ptr] = (int) array_key_last($token['nested_parenthesis']),
+        T_CONSTANT_ENCAPSED_STRING => $this->strings[trim($token['content'], '\'"')] = $ptr,
+        T_DOUBLE_QUOTED_STRING, T_HEREDOC => $this->interpolatedStrings[] = $ptr,
+        T_ATTRIBUTE => $this->attributes[] = $ptr,
+        T_AS => $this->loadAlias($phpcs_file, $ptr),
+        T_FUNCTION => $this->loadFunction($phpcs_file, $ptr),
+        default => NULL,
+      };
+
+      $opener = $token['code'] === T_ELLIPSIS ? $this->findUnpackingCall($phpcs_file, $ptr) : $this->findArrayForwarderCall($phpcs_file, $ptr);
+
+      if ($opener !== NULL) {
+        $this->unpackingCalls[] = $opener;
+      }
+    }
+  }
+
+  /**
+   * Indexes the alias that a trait use gives to a method.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of any T_AS token.
+   */
+  protected function loadAlias(File $phpcs_file, int $ptr): void {
+    $alias_ptr = $phpcs_file->findNext([...self::EMPTY_TOKENS, T_PUBLIC, T_PROTECTED, T_PRIVATE], $ptr + 1, NULL, TRUE);
+
+    if ($alias_ptr !== FALSE && $this->findEnclosingClass($phpcs_file, $ptr) !== NULL) {
+      $this->aliases[strtolower($phpcs_file->getTokens()[$alias_ptr]['content'])] = $alias_ptr;
+    }
+  }
+
+  /**
+   * Indexes the declaration of a function or a method.
+   *
+   * @param \PHP_CodeSniffer\Files\File $phpcs_file
+   *   The file being scanned.
+   * @param int $ptr
+   *   The position of the function token.
+   */
+  protected function loadFunction(File $phpcs_file, int $ptr): void {
+    $name = (string) $phpcs_file->getDeclarationName($ptr);
+    $class_ptr = array_key_last($phpcs_file->getTokens()[$ptr]['conditions']);
+
+    if (isset($this->classes[$class_ptr])) {
+      $this->methods[strtolower($name)][$class_ptr] = $ptr;
+
+      return;
+    }
+
+    $full_name = $this->parser->resolveClassNameAt($phpcs_file, $ptr, 'namespace\\' . $name);
+    $this->functions[strtolower($full_name)][$ptr] = $this->isUnconditional($phpcs_file, $ptr);
   }
 
   /**
@@ -223,10 +348,8 @@ final class NamedArgumentFinder {
    *   TRUE if a call reaches the function or is unknown.
    */
   protected function isReachedByUnpacking(File $phpcs_file, int $function_ptr): bool {
-    foreach ($phpcs_file->getTokens() as $ptr => $token) {
-      $opener = $token['code'] === T_ELLIPSIS ? $this->findUnpackingCall($phpcs_file, $ptr) : $this->findArrayForwarderCall($phpcs_file, $ptr);
-
-      if ($opener !== NULL && $this->isReached($phpcs_file, $function_ptr, $opener) !== FALSE) {
+    foreach ($this->unpackingCalls as $opener) {
+      if ($this->isReached($phpcs_file, $function_ptr, $opener) !== FALSE) {
         return TRUE;
       }
     }
@@ -497,15 +620,17 @@ final class NamedArgumentFinder {
    */
   protected function isAttribute(File $phpcs_file, int $ptr): bool {
     $tokens = $phpcs_file->getTokens();
-    $attribute_ptr = $phpcs_file->findPrevious(T_ATTRIBUTE, $ptr - 1);
 
-    // An attribute group before the name can be nested in the arguments of an
-    // earlier attribute.
-    while ($attribute_ptr !== FALSE && ($tokens[$attribute_ptr]['attribute_closer'] ?? 0) < $ptr) {
-      $attribute_ptr = $phpcs_file->findPrevious(T_ATTRIBUTE, $attribute_ptr - 1);
+    foreach ($this->attributes as $attribute_ptr) {
+      $is_inside = $attribute_ptr < $ptr && ($tokens[$attribute_ptr]['attribute_closer'] ?? 0) > $ptr;
+
+      // A name in the arguments has more parentheses around it.
+      if ($is_inside && ($tokens[$attribute_ptr]['nested_parenthesis'] ?? []) === ($tokens[$ptr]['nested_parenthesis'] ?? [])) {
+        return TRUE;
+      }
     }
 
-    return $attribute_ptr !== FALSE && ($tokens[$attribute_ptr]['nested_parenthesis'] ?? []) === ($tokens[$ptr]['nested_parenthesis'] ?? []);
+    return FALSE;
   }
 
   /**
@@ -564,7 +689,8 @@ final class NamedArgumentFinder {
       return FALSE;
     }
 
-    if ($this->isAlias($phpcs_file, $method)) {
+    // The alias can name any method of a trait.
+    if (isset($this->aliases[strtolower($method)])) {
       return NULL;
     }
 
@@ -574,26 +700,16 @@ final class NamedArgumentFinder {
 
     $keyword = is_string($reference) ? strtolower($reference) : '';
     $class_ptr = is_int($reference) ? $reference : $this->findReferencedClass($phpcs_file, $ptr, $reference);
-    $methods = $this->findMethods($phpcs_file, $method);
-    $reached_ptrs = $class_ptr === NULL ? NULL : $this->findDeclaringClasses($phpcs_file, $class_ptr, $methods, $keyword === 'parent');
 
-    if ($reached_ptrs === NULL || $reached_ptrs === []) {
+    if ($class_ptr === NULL) {
       return NULL;
     }
 
-    // A child class can override the method unless the call names a class. In
-    // a trait, 'self' is the class that uses the trait. A private method wins
-    // over the method of a child class only for '$this'.
-    $is_trait = $tokens[$class_ptr]['code'] === T_TRAIT;
-    $is_overridable = in_array($keyword, ['$this', 'static'], TRUE) || ($is_trait && $keyword === 'self');
-    $is_private = $keyword === '$this' && isset($methods[$class_ptr]) && $this->isPrivateToClass($phpcs_file, $class_ptr, $methods[$class_ptr]);
+    $key = $class_ptr . ':' . strtolower($method) . ':' . $keyword;
+    $this->reachedClasses[$key] ??= $this->findReachedClasses($phpcs_file, $class_ptr, $this->methods[strtolower($method)], $keyword);
+    $reached_ptrs = $this->reachedClasses[$key];
 
-    if ($is_overridable && !$is_private) {
-      $child_ptrs = array_filter(array_keys($methods), fn(int $method_class_ptr): bool => $this->isDescendant($method_class_ptr, $class_ptr));
-      $reached_ptrs = array_unique(array_merge($reached_ptrs, $child_ptrs));
-    }
-
-    if (!in_array($target_ptr, $reached_ptrs, TRUE)) {
+    if ($reached_ptrs !== [] && !in_array($target_ptr, $reached_ptrs, TRUE)) {
       return FALSE;
     }
 
@@ -601,32 +717,38 @@ final class NamedArgumentFinder {
   }
 
   /**
-   * Checks if a trait use gives a method a name as an alias.
+   * Finds the class-likes whose declaration of a method a call can reach.
    *
    * @param \PHP_CodeSniffer\Files\File $phpcs_file
    *   The file being scanned.
-   * @param string $method
-   *   The method name.
+   * @param int $class_ptr
+   *   The position of the class-like that the method is called on.
+   * @param array<int, int> $methods
+   *   Declarations of the method keyed by the position of the class-like.
+   * @param string $keyword
+   *   What the method is called on, in lowercase, such as '$this' or 'parent'.
    *
-   * @return bool
-   *   TRUE if a class-like in the file has the alias.
+   * @return list<int>
+   *   Positions of the class-likes. Empty when an ancestor is unknown or no
+   *   class-like declares the method.
    */
-  protected function isAlias(File $phpcs_file, string $method): bool {
-    $tokens = $phpcs_file->getTokens();
+  protected function findReachedClasses(File $phpcs_file, int $class_ptr, array $methods, string $keyword): array {
+    $reached_ptrs = $this->findDeclaringClasses($phpcs_file, $class_ptr, $methods, $keyword === 'parent') ?? [];
 
-    foreach ($tokens as $ptr => $token) {
-      if ($token['code'] !== T_AS || $this->findEnclosingClass($phpcs_file, $ptr) === NULL) {
-        continue;
-      }
+    // A child class can override the method unless the call names a class. In
+    // a trait, 'self' is the class that uses the trait. A private method wins
+    // over the method of a child class only for '$this'.
+    $is_trait = $phpcs_file->getTokens()[$class_ptr]['code'] === T_TRAIT;
+    $is_overridable = in_array($keyword, ['$this', 'static'], TRUE) || ($is_trait && $keyword === 'self');
+    $is_private = $keyword === '$this' && isset($methods[$class_ptr]) && $this->isPrivateToClass($phpcs_file, $class_ptr, $methods[$class_ptr]);
 
-      $alias_ptr = $phpcs_file->findNext([...self::EMPTY_TOKENS, T_PUBLIC, T_PROTECTED, T_PRIVATE], $ptr + 1, NULL, TRUE);
-
-      if ($alias_ptr !== FALSE && strcasecmp($tokens[$alias_ptr]['content'], $method) === 0) {
-        return TRUE;
-      }
+    if ($reached_ptrs === [] || !$is_overridable || $is_private) {
+      return $reached_ptrs;
     }
 
-    return FALSE;
+    $child_ptrs = array_filter(array_keys($methods), fn(int $method_class_ptr): bool => $this->isDescendant($method_class_ptr, $class_ptr));
+
+    return array_values(array_unique(array_merge($reached_ptrs, $child_ptrs)));
   }
 
   /**
@@ -653,7 +775,9 @@ final class NamedArgumentFinder {
       return $this->findEnclosingClass($phpcs_file, $ptr);
     }
 
-    return $this->findClass($phpcs_file, $this->parser->resolveClassNameAt($phpcs_file, $ptr, $reference));
+    $this->resolvedNames[$ptr] ??= [$this->parser->resolveClassNameAt($phpcs_file, $ptr, $reference)];
+
+    return $this->findClass($phpcs_file, $this->resolvedNames[$ptr][0]);
   }
 
   /**
@@ -700,31 +824,6 @@ final class NamedArgumentFinder {
    */
   protected function findEnclosingClass(File $phpcs_file, int $ptr): ?int {
     return array_key_last(array_intersect_key($this->classes, $phpcs_file->getTokens()[$ptr]['conditions']));
-  }
-
-  /**
-   * Finds the class-likes that declare a method.
-   *
-   * @param \PHP_CodeSniffer\Files\File $phpcs_file
-   *   The file being scanned.
-   * @param string $method
-   *   The method name.
-   *
-   * @return array<int, int>
-   *   Positions of the function tokens keyed by the position of the class-like.
-   */
-  protected function findMethods(File $phpcs_file, string $method): array {
-    $methods = [];
-
-    foreach ($phpcs_file->getTokens() as $ptr => $token) {
-      $class_ptr = array_key_last($token['conditions']);
-
-      if ($token['code'] === T_FUNCTION && isset($this->classes[$class_ptr]) && strcasecmp((string) $phpcs_file->getDeclarationName($ptr), $method) === 0) {
-        $methods[$class_ptr] = $ptr;
-      }
-    }
-
-    return $methods;
   }
 
   /**
@@ -872,10 +971,11 @@ final class NamedArgumentFinder {
    *   NULL if it is unknown.
    */
   protected function isFunctionReached(File $phpcs_file, int $function_ptr, int $ptr, string $name): ?bool {
+    $this->resolvedNames[$ptr] ??= $this->parser->resolveFunctionNamesAt($phpcs_file, $ptr, $name);
     $is_first = TRUE;
 
-    foreach ($this->parser->resolveFunctionNamesAt($phpcs_file, $ptr, $name) as $full_name) {
-      $declarations = $this->findFunctions($phpcs_file, $full_name);
+    foreach ($this->resolvedNames[$ptr] as $full_name) {
+      $declarations = $this->functions[strtolower($full_name)] ?? [];
 
       // A file outside of the check can declare a name that comes earlier in
       // the lookup, or the function that a condition skips.
@@ -891,36 +991,6 @@ final class NamedArgumentFinder {
     }
 
     return FALSE;
-  }
-
-  /**
-   * Finds the declarations of a function that is not a method.
-   *
-   * @param \PHP_CodeSniffer\Files\File $phpcs_file
-   *   The file being scanned.
-   * @param string $full_name
-   *   The fully qualified name without a leading backslash.
-   *
-   * @return array<int, bool>
-   *   Whether PHP always declares the function, keyed by the position of the
-   *   function token.
-   */
-  protected function findFunctions(File $phpcs_file, string $full_name): array {
-    $declarations = [];
-
-    foreach ($phpcs_file->getTokens() as $ptr => $token) {
-      if ($token['code'] !== T_FUNCTION || in_array(end($token['conditions']), ClassLikeParser::CLASS_LIKE_TOKENS, TRUE)) {
-        continue;
-      }
-
-      $declared_name = $this->parser->resolveClassNameAt($phpcs_file, $ptr, 'namespace\\' . $phpcs_file->getDeclarationName($ptr));
-
-      if (strcasecmp($declared_name, $full_name) === 0) {
-        $declarations[$ptr] = $this->isUnconditional($phpcs_file, $ptr);
-      }
-    }
-
-    return $declarations;
   }
 
   /**

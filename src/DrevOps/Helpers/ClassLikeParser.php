@@ -129,8 +129,11 @@ final class ClassLikeParser {
   protected function readContext(File $phpcs_file, int $end): array {
     $context = self::GLOBAL_CONTEXT;
 
-    for ($ptr = 0; $ptr < $end; $ptr++) {
+    $ptr = $phpcs_file->findNext([T_NAMESPACE, T_USE], 0, $end);
+
+    while ($ptr !== FALSE) {
       $context = $this->updateContext($phpcs_file, $ptr, $context);
+      $ptr = $phpcs_file->findNext([T_NAMESPACE, T_USE], $ptr + 1, $end);
     }
 
     return $context;

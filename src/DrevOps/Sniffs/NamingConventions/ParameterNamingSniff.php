@@ -29,6 +29,11 @@ final class ParameterNamingSniff extends AbstractVariableNamingSniff {
   public const string CODE_PARAMETER_NOT_CAMEL_CASE = 'NotCamelCase';
 
   /**
+   * Finds the named arguments to rename with a parameter.
+   */
+  protected ?NamedArgumentFinder $namedArgumentFinder = NULL;
+
+  /**
    * {@inheritdoc}
    */
   public function process(File $phpcsFile, $stackPtr): void {
@@ -112,9 +117,10 @@ final class ParameterNamingSniff extends AbstractVariableNamingSniff {
    *   call.
    */
   protected function findNamedArguments(File $phpcs_file, int $stack_ptr, string $old_name, string $new_name): ?array {
+    $this->namedArgumentFinder ??= new NamedArgumentFinder();
     $function_ptr = $this->findParameterListOwner($phpcs_file, $stack_ptr);
 
-    return $function_ptr === FALSE ? [] : (new NamedArgumentFinder())->find($phpcs_file, $function_ptr, $old_name, $new_name);
+    return $function_ptr === FALSE ? [] : $this->namedArgumentFinder->find($phpcs_file, $function_ptr, $old_name, $new_name);
   }
 
   /**
