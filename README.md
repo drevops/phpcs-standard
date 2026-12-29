@@ -379,7 +379,7 @@ A violation is reported without an auto-fix in these cases:
 - A related class, interface or trait in the file has a method with the old or the new name, or a method that would get the new name. A class is related to its parents, interfaces, traits and child classes. It's also related to the other interfaces and traits of its child classes.
 - A trait `use` block in the file has the old or the new name, as in `use Users { load as providerCustom; }`.
 - The file refers to the provider in any other way. Examples are a callable array, `MyTest::providerCustom()`, `@dataProvider MyTest::providerCustom` and `#[DataProviderExternal]`.
-- A string in the file has the provider's name after `->`, `?->` or `::`, as in `"{$this->providerCustom()}"`.
+- A string in the file holds only the provider's name, even as an array key, or has the name after `->`, `?->` or `::`, as in `"{$this->providerCustom()}"`.
 - A `#[DataProvider]` or `#[DataProviderExternal]` attribute in the file has a method name that isn't a single string, such as a constant.
 - The file imports 1 of these attributes with an alias, as in `use PHPUnit\Framework\Attributes\DataProvider as Provider;`.
 
