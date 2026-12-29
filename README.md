@@ -97,15 +97,18 @@ To use only some of the sniffs, list the ones you want:
 
 ### Auto-fix variable names
 
-`phpcbf` renames a variable or a parameter together with its uses in the same scope, including uses in double-quoted strings and heredocs. The scope includes the closures that import the variable and the arrow functions that capture it.
+`phpcbf` renames a variable or a parameter together with its uses in the same scope, including uses in double-quoted strings and heredocs. The scope includes the closures that import the variable and the arrow functions that capture it. For a parameter, `phpcbf` also renames the named arguments of calls in the same file. When `$orderId` becomes `$order_id`, `processOrder(orderId: 1)` becomes `processOrder(order_id: 1)`.
 
 A violation is reported without an auto-fix in these cases:
 
 - The new name is reserved, already used by another variable in the scope or also the new name of another variable in the scope.
 - The scope can reach the variable by name with `global`, `compact()`, `extract()`, `get_defined_vars()` or a variable variable such as `$$name`.
 - An expression inside a string could refer to a static property or to literal text.
+- A call in the file passes the parameter by name, and the sniff can't tell which function it reaches. Examples are `$order->process(orderId: 1)`, a closure called through a variable, `call_user_func()` and a method that a child class in the file overrides.
+- A call in the file could pass the old name through an unpacked array, such as `processOrder(...['orderId' => 1])`.
+- A call in the file already passes the new name, and the rename would make it fail or change its result.
 
-`phpcbf` leaves named arguments unchanged. After it renames `$orderId` to `$order_id`, change calls such as `processOrder(orderId: 1)` yourself.
+`phpcbf` leaves named arguments in other files unchanged. After it renames `$orderId` to `$order_id`, change calls such as `processOrder(orderId: 1)` in those files yourself.
 
 `phpcbf` also renames the variable in some comments:
 
