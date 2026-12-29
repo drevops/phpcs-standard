@@ -837,35 +837,39 @@ final class NamedArgumentFinder {
    *   Declarations of the method keyed by the position of the class-like.
    * @param bool $is_parent_call
    *   Whether to skip the declaration in the class-like itself.
-   * @param list<int> $visited
-   *   Positions of the class-likes that the lookup came through.
+   * @param array<int, list<int>|null> $results
+   *   Results keyed by the position of the class-like. NULL also marks a
+   *   class-like that the lookup has not finished.
    *
    * @return list<int>|null
    *   Positions of the nearest declaring class-likes, or NULL when an ancestor
    *   is unknown.
    */
-  protected function findDeclaringClasses(File $phpcs_file, int $class_ptr, array $methods, bool $is_parent_call = FALSE, array $visited = []): ?array {
-    if (isset($methods[$class_ptr]) && !$is_parent_call && ($visited === [] || !$this->isPrivateToClass($phpcs_file, $class_ptr, $methods[$class_ptr]))) {
+  protected function findDeclaringClasses(File $phpcs_file, int $class_ptr, array $methods, bool $is_parent_call = FALSE, array &$results = []): ?array {
+    if (isset($methods[$class_ptr]) && !$is_parent_call && ($results === [] || !$this->isPrivateToClass($phpcs_file, $class_ptr, $methods[$class_ptr]))) {
       return [$class_ptr];
     }
 
-    $visited[] = $class_ptr;
+    // Several ancestors can share an ancestor of their own.
+    $results[$class_ptr] = NULL;
     $declaring_ptrs = [];
 
     foreach ($this->classes[$class_ptr]->ancestors as $ancestor_name) {
       $ancestor_ptr = $this->findClass($phpcs_file, $ancestor_name);
 
-      if ($ancestor_ptr === NULL || in_array($ancestor_ptr, $visited, TRUE)) {
+      if ($ancestor_ptr === NULL) {
         return NULL;
       }
 
-      $ancestor_ptrs = $this->findDeclaringClasses($phpcs_file, $ancestor_ptr, $methods, FALSE, $visited);
+      if (!array_key_exists($ancestor_ptr, $results)) {
+        $results[$ancestor_ptr] = $this->findDeclaringClasses($phpcs_file, $ancestor_ptr, $methods, FALSE, $results);
+      }
 
-      if ($ancestor_ptrs === NULL) {
+      if ($results[$ancestor_ptr] === NULL) {
         return NULL;
       }
 
-      $declaring_ptrs = array_merge($declaring_ptrs, $ancestor_ptrs);
+      $declaring_ptrs = array_merge($declaring_ptrs, $results[$ancestor_ptr]);
     }
 
     return array_values(array_unique($declaring_ptrs));
@@ -907,10 +911,15 @@ final class NamedArgumentFinder {
 
     while ($queue !== []) {
       $current_ptr = array_shift($queue);
-      $visited[] = $current_ptr;
+
+      if (isset($visited[$current_ptr])) {
+        continue;
+      }
+
+      $visited[$current_ptr] = TRUE;
 
       foreach ($this->classes[$current_ptr]->ancestors as $ancestor_name) {
-        $queue = array_merge($queue, array_diff($this->findClasses($ancestor_name), $visited));
+        $queue = array_merge($queue, $this->findClasses($ancestor_name));
       }
 
       if (in_array($ancestor_ptr, $queue, TRUE)) {

@@ -268,4 +268,36 @@ class NamedArgumentFinderTest extends UnitTestCase {
     ];
   }
 
+  /**
+   * Test that the lookup visits an ancestor 1 time for all paths to it.
+   *
+   * Every layer of interfaces doubles the number of paths, so a lookup that
+   * follows each path does not end.
+   *
+   * @param string $code
+   *   The code to check, without the layers.
+   * @param int $expected_fixable_count
+   *   The number of fixable violations.
+   */
+  #[DataProvider('dataProviderSharedAncestors')]
+  public function testSharedAncestors(string $code, int $expected_fixable_count): void {
+    $layers = 'interface L0 {} interface R0 {}';
+
+    for ($i = 1; $i <= 40; $i++) {
+      $layers .= sprintf(' interface L%1$d extends L%2$d, R%2$d {} interface R%1$d extends L%2$d, R%2$d {}', $i, $i - 1);
+    }
+
+    $file = $this->processCode('<?php ' . $layers . $code);
+
+    $this->assertSame(1, $file->getErrorCount());
+    $this->assertSame($expected_fixable_count, $file->getFixableCount());
+  }
+
+  public static function dataProviderSharedAncestors(): array {
+    return [
+      'method without a declaration' => ['class A { function f($orderId) {} } class B implements L40 { function g() { $this->f(orderId: 1); } }', 0],
+      'method of an unrelated class' => ['class A { function f($orderId) { $this->f(orderId: 1); } } class B implements L40 { function f($id) {} }', 1],
+    ];
+  }
+
 }
