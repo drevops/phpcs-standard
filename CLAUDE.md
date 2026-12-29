@@ -278,7 +278,7 @@ Enforces that a data provider name starts with `$prefix` (default: `dataProvider
   - A related class-like in the file declares a method with the old name, the new name or a name that would become the new name.
   - The adaptations of a trait `use` in the file have the old or the new name.
   - The file refers to the provider in any other way, such as `ATest::provideUser()`, a callable array, `#[DataProviderExternal]` or an annotation with more than the name.
-  - A string, a heredoc or a nowdoc in the file has the old name after `->`, `?->` or `::`. The name alone in a longer text doesn't count.
+  - A string, a heredoc or a nowdoc in the file has the old name after `->`, `?->` or `::`. A string, or a line of it, that holds only the name counts too. The name within other text doesn't.
   - `DataProviderFinder::hasUnknownName()` returns `TRUE` for a method in the file.
   - The file imports `DataProvider` or `DataProviderExternal` with an alias, because `DataProviderFinder` doesn't resolve imports.
 - `findRelatedClasses()` returns the ancestors and the descendants of a class in the file, and the other ancestors of these descendants. `ClassLikeParser` reads the names. Class-likes that share only an ancestor aren't related. A relation through a class in another file or through `class_alias()` isn't found.
@@ -307,7 +307,7 @@ Verify installation with: `vendor/bin/phpcs -i` (should list "DrevOps")
 
 This project uses **2 complementary testing approaches**:
 
-#### 1. Unit Tests (1375 tests, 1738 assertions, 100% coverage)
+#### 1. Unit Tests (1385 tests, 1753 assertions, 100% coverage)
 
 Tests are organized by class hierarchy:
 
@@ -401,7 +401,7 @@ Tests include:
 - `runPhpcbf()` fixes a copy that keeps the `.php` extension, because PHPCS 3 skips files without a known extension
 
 **Coverage:**
-- Line coverage: 100% (1374/1374 lines covered)
+- Line coverage: 100% (1377/1377 lines covered)
 - Reports: `.logs/.coverage-html/index.html` and `.logs/cobertura.xml`
 
 ### Code Quality Tools

@@ -431,10 +431,15 @@ class DataProviderPrefixSniff implements Sniff {
    */
   private function isMethodName(File $phpcs_file, int $ptr): bool {
     $tokens = $phpcs_file->getTokens();
+
+    // The search below is slow in a long docblock.
+    if ($tokens[$ptr]['code'] !== T_STRING) {
+      return FALSE;
+    }
+
     $prev_ptr = $phpcs_file->findPrevious([...ClassLikeParser::EMPTY_TOKENS, T_BITWISE_AND], $ptr - 1, NULL, TRUE);
 
-    return $tokens[$ptr]['code'] === T_STRING
-      && $prev_ptr !== FALSE
+    return $prev_ptr !== FALSE
       && $tokens[$prev_ptr]['code'] === T_FUNCTION
       && in_array(end($tokens[$prev_ptr]['conditions']), ClassLikeParser::CLASS_LIKE_TOKENS, TRUE);
   }
@@ -556,7 +561,7 @@ class DataProviderPrefixSniff implements Sniff {
     $tokens = $phpcs_file->getTokens();
 
     if (in_array($tokens[$ptr]['code'], self::STRING_TOKENS, TRUE)) {
-      return strcasecmp(trim($tokens[$ptr]['content'], '\'"'), $name) === 0
+      return strcasecmp(trim($tokens[$ptr]['content'], "'\" \t\r\n"), $name) === 0
         || preg_match('/(?:->|::)\s*+' . preg_quote($name, '/') . '(?![\w\x80-\xff])/i', $tokens[$ptr]['content']) === 1;
     }
 
@@ -598,8 +603,11 @@ class DataProviderPrefixSniff implements Sniff {
 
     $operator_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $ptr - 1, NULL, TRUE);
     $owner_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $operator_ptr - 1, NULL, TRUE);
+    $prev_ptr = (int) $phpcs_file->findPrevious(ClassLikeParser::EMPTY_TOKENS, $owner_ptr - 1, NULL, TRUE);
 
-    return in_array(strtolower($tokens[$owner_ptr]['content']), ['$this', 'self', 'static'], TRUE);
+    // A property or a constant can have the name 'self' or 'static'.
+    return in_array(strtolower($tokens[$owner_ptr]['content']), ['$this', 'self', 'static'], TRUE)
+      && !in_array($tokens[$prev_ptr]['code'], [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON], TRUE);
   }
 
   /**
